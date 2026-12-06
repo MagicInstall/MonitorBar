@@ -8,39 +8,6 @@
 import SwiftUI
 import AppKit
 
-struct SettingsView: View {
-
-    @State private var tab = 0
-
-    var body: some View {
-        VStack(spacing: 0) {
-            // 自绘分页条: 不显示系统 TabView 的标签栏背景。
-            Picker("", selection: $tab) {
-                Text("通用").tag(0)
-                Text("菜单栏").tag(1)
-                Text("传感器").tag(2)
-                Text("关于").tag(3)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 340)
-            .padding(.top, 12)
-            .padding(.bottom, 10)
-
-            Group {
-                switch tab {
-                case 0: GeneralSettingsView()
-                case 1: MenuBarSettingsView()
-                case 2: SensorSettingsView()
-                default: AboutView()
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .frame(width: 480, height: 540)
-    }
-}
-
 // MARK: - 通用
 
 struct GeneralSettingsView: View {
@@ -123,12 +90,36 @@ struct GeneralSettingsView: View {
                     Text("\(monitor.snapshot.thermals.count) 个")
                         .foregroundStyle(.secondary)
                 }
+                Text(deviceSummary)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             } header: {
-                Text("状态")
+                Text("设备")
             }
         }
         .formStyle(.grouped)
+        .frame(width: 480, height: 470)
         .onAppear(perform: refreshLoginState)
+    }
+
+    /// 芯片 / 核心数 / 内存 等小字信息(从「关于」页挪过来)
+    private var deviceSummary: String {
+        var parts: [String] = []
+        if let chip = chipName { parts.append(chip) }
+        parts.append("\(monitor.snapshot.cpu.cores.count) 核")
+        let memory = Format.byteString(Double(monitor.snapshot.memory.total))
+        if memory != "—" { parts.append("内存 " + memory) }
+        return parts.joined(separator: " · ")
+    }
+
+    private var chipName: String? {
+        var size = 0
+        guard sysctlbyname("machdep.cpu.brand_string", nil, &size, nil, 0) == 0, size > 0 else { return nil }
+        var buffer = [CChar](repeating: 0, count: size)
+        guard sysctlbyname("machdep.cpu.brand_string", &buffer, &size, nil, 0) == 0 else { return nil }
+        let value = String(cString: buffer)
+        return value.isEmpty ? nil : value
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {
@@ -175,6 +166,7 @@ struct MenuBarSettingsView: View {
             }
         }
         .listStyle(.inset)
+        .frame(width: 500, height: 520)
     }
 }
 
@@ -345,6 +337,7 @@ struct SensorSettingsView: View {
             }
             .listStyle(.inset)
         }
+        .frame(width: 500, height: 520)
     }
 
     private func roleOrder(_ role: ThermalRole) -> Int {
@@ -362,8 +355,6 @@ struct SensorSettingsView: View {
 
 struct AboutView: View {
 
-    @EnvironmentObject private var monitor: SystemMonitor
-
     private var version: String {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -372,33 +363,23 @@ struct AboutView: View {
     }
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 8) {
             Image(systemName: "gauge.with.dots.needle.67percent")
-                .font(.system(size: 42, weight: .light))
+                .font(.system(size: 40, weight: .light))
                 .foregroundStyle(.tint)
-                .padding(.top, 24)
+                .padding(.top, 28)
 
-            VStack(spacing: 2) {
-                Text("MonitorBar")
-                    .font(.system(size: 17, weight: .semibold))
-                Text("版本 \(version)")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
+            Text("MonitorBar")
+                .font(.system(size: 17, weight: .semibold))
+
+            Text("版本 \(version)")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
 
             Text("macOS 菜单栏硬件状态监视器 · Apple Silicon")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
-
-            Divider().padding(.horizontal, 60)
-
-            VStack(spacing: 4) {
-                Text("芯片: \(chipName)")
-                Text("核心: \(monitor.snapshot.cpu.cores.count) 个")
-                Text("SMC: \(monitor.smcAvailable ? "已连接" : "不可用")")
-            }
-            .font(.system(size: 10.5))
-            .foregroundStyle(.secondary)
+                .padding(.top, 2)
 
             Spacer()
 
@@ -407,17 +388,6 @@ struct AboutView: View {
                 .foregroundStyle(.tertiary)
                 .padding(.bottom, 16)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var chipName: String {
-        var size = 0
-        sysctlbyname("machdep.cpu.brand_string", nil, &size, nil, 0)
-        guard size > 0 else { return "Apple Silicon" }
-        var buffer = [CChar](repeating: 0, count: size)
-        guard sysctlbyname("machdep.cpu.brand_string", &buffer, &size, nil, 0) == 0 else {
-            return "Apple Silicon"
-        }
-        return String(cString: buffer)
+        .frame(width: 380, height: 220)
     }
 }
