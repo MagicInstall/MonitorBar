@@ -106,7 +106,10 @@ final class StatusItemController: NSObject {
             .cpuPercent: monitor.cpuHistory.values,
             .memoryPercent: monitor.memoryHistory.values,
             .networkSpeed: monitor.downloadHistory.values,
-            .diskActivity: monitor.diskReadHistory.values,
+            .diskActivity: monitor.diskWriteHistory.values,
+            .cpuTemperature: monitor.cpuTemperatureHistory.values,
+            .gpuTemperature: monitor.gpuTemperatureHistory.values,
+            .fanSpeed: monitor.fanHistory.values,
         ]
 
         let content = MenuBarContentView(items: items,

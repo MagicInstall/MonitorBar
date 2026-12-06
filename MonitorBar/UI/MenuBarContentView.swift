@@ -53,10 +53,8 @@ struct MenuBarContentView: View {
         switch item {
         case .cpuPercent, .memoryPercent:
             width += 22
-        case .networkSpeed:
+        case .networkSpeed, .diskActivity:
             width += 54
-        case .diskActivity:
-            width += 64
         case .cpuTemperature, .gpuTemperature:
             width += 20
         case .fanSpeed:
@@ -98,20 +96,11 @@ struct MenuBarContentView: View {
     @ViewBuilder
     private func valueView(for item: BarItem) -> some View {
         if item == .networkSpeed {
-            // 整串右对齐: 两行右边缘齐平, 箭头紧贴数字。
-            // 因为数字长度是动态的(3~4 字符), 两行的箭头会有几 pt 的水平错位,
-            // 这是「右对齐 + 箭头紧贴」两个要求同时成立时唯一的表现形式。
-            let up = MenuBarNumber.speed(snapshot.network.uploadBytesPerSecond)
-            let down = MenuBarNumber.speed(snapshot.network.downloadBytesPerSecond)
-
-            VStack(alignment: .trailing, spacing: lineSpacing) {
-                Text("↑" + up.number + up.unit)
-                Text("↓" + down.number + down.unit)
-            }
-            .font(.custom("SFCompactText-Regular", size: 10.5))
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-            .frame(width: 54, alignment: .trailing)
+            twoLineValues(up: snapshot.network.uploadBytesPerSecond,
+                          down: snapshot.network.downloadBytesPerSecond)
+        } else if item == .diskActivity {
+            twoLineValues(up: snapshot.disk.writeBytesPerSecond,
+                          down: snapshot.disk.readBytesPerSecond)
         } else {
             Text(valueText(for: item))
                 .font(.custom("SFCompactText-Medium", size: 11))
@@ -120,6 +109,22 @@ struct MenuBarContentView: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
+
+    /// 两行数值块(网络 / 磁盘共用): 「↑xy.z单位」, 整串右对齐、箭头紧贴数字。
+    private func twoLineValues(up: Double, down: Double) -> some View {
+        let upValue = MenuBarNumber.speed(up)
+        let downValue = MenuBarNumber.speed(down)
+
+        return VStack(alignment: .trailing, spacing: lineSpacing) {
+            Text("↑" + upValue.number + upValue.unit)
+            Text("↓" + downValue.number + downValue.unit)
+        }
+        .font(.custom("SFCompactText-Regular", size: 10.5))
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .frame(width: 54, alignment: .trailing)
+    }
+
 
     // MARK: - 数值格式
 
@@ -156,14 +161,8 @@ struct MenuBarContentView: View {
         }
     }
 
-    private func supportsSparkline(_ item: BarItem) -> Bool {
-        switch item {
-        case .cpuPercent, .memoryPercent, .networkSpeed, .diskActivity:
-            return true
-        case .cpuTemperature, .gpuTemperature, .fanSpeed:
-            return false
-        }
-    }
+    /// 所有指标都显示走势图。
+    private func supportsSparkline(_ item: BarItem) -> Bool { true }
 
     private func sparklineMaximum(for item: BarItem) -> Double? {
         switch item {

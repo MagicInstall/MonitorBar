@@ -26,6 +26,7 @@ final class SystemMonitor: ObservableObject {
     @Published private(set) var diskWriteHistory = History(capacity: 90)
     @Published private(set) var cpuTemperatureHistory = History(capacity: 90)
     @Published private(set) var gpuTemperatureHistory = History(capacity: 90)
+    @Published private(set) var fanHistory = History(capacity: 90)
 
     @Published private(set) var isRunning = false
     @Published private(set) var smcAvailable = false
@@ -126,6 +127,9 @@ final class SystemMonitor: ObservableObject {
         }
         if let gpuTemp = newSnapshot.gpuTemperature {
             gpuTemperatureHistory.append(gpuTemp)
+        }
+        if let fan = newSnapshot.fans.first {
+            fanHistory.append(fan.rpm)
         }
     }
 }
