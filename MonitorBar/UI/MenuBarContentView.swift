@@ -52,15 +52,15 @@ struct MenuBarContentView: View {
 
         switch item {
         case .cpuPercent, .memoryPercent:
-            width += 28
+            width += 22
         case .networkSpeed:
             width += 54
         case .diskActivity:
             width += 64
         case .cpuTemperature, .gpuTemperature:
-            width += 24
+            width += 20
         case .fanSpeed:
-            width += 26
+            width += 25
         }
         return width
     }
