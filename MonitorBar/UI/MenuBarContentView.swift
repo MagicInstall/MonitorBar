@@ -42,13 +42,13 @@ struct MenuBarContentView: View {
     /// 图标占位宽度
     private let iconWidth: CGFloat = 13
 
-    /// 走势图占位宽度
-    private let sparkWidth: CGFloat = 20
+    /// 走势图: 正方形, 高度与网络两行文字的可视高度一致
+    private let sparkSize: CGFloat = 20
 
     private func slotWidth(for item: BarItem) -> CGFloat {
         var width: CGFloat = 0
         if showIcons { width += iconWidth + 2 }
-        if showSparkline, supportsSparkline(item) { width += sparkWidth + 3 }
+        if showSparkline, supportsSparkline(item) { width += sparkSize + 3 }
 
         switch item {
         case .cpuPercent, .memoryPercent:
@@ -77,9 +77,17 @@ struct MenuBarContentView: View {
             if showSparkline, supportsSparkline(item) {
                 Sparkline(values: histories[item] ?? [],
                           maxValue: sparklineMaximum(for: item),
-                          color: .primary.opacity(0.85),
+                          color: .primary.opacity(0.9),
                           lineWidth: 1)
-                    .frame(width: sparkWidth, height: 9)
+                    .frame(width: sparkSize, height: sparkSize)
+                    .background(
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .fill(Color.primary.opacity(0.10))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .stroke(Color.primary.opacity(0.35), lineWidth: 0.5)
+                    )
                     .clipped()
             }
 
