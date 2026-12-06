@@ -90,23 +90,32 @@ struct MenuBarContentView: View {
     @ViewBuilder
     private func valueView(for item: BarItem) -> some View {
         if item == .networkSpeed {
-            // 两行: 箭头占固定的一列(上下箭头左对齐), 数值右对齐
-            HStack(alignment: .center, spacing: 2) {
+            // 三列: 箭头(左对齐) | 数字(右对齐, 最多 xy.z) | 单位(左对齐)
+            let up = MenuBarNumber.speed(snapshot.network.uploadBytesPerSecond)
+            let down = MenuBarNumber.speed(snapshot.network.downloadBytesPerSecond)
+
+            HStack(alignment: .center, spacing: 0) {
                 VStack(spacing: lineSpacing) {
                     Text("↑")
                     Text("↓")
                 }
-                .frame(width: 9)
+                .frame(width: 7)
 
                 VStack(alignment: .trailing, spacing: lineSpacing) {
-                    Text(upText)
-                    Text(downText)
+                    Text(up.number)
+                    Text(down.number)
                 }
-                .frame(width: 43, alignment: .trailing)
+                .frame(width: 22, alignment: .trailing)
+
+                VStack(alignment: .leading, spacing: lineSpacing) {
+                    Text(up.unit)
+                    Text(down.unit)
+                }
+                .frame(width: 24, alignment: .leading)
             }
-            .font(.system(size: 9.5, weight: .regular))
+            .font(.system(size: 10.5, weight: .regular))
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .minimumScaleFactor(0.75)
         } else {
             Text(valueText(for: item))
                 .font(.system(size: 10.5, weight: .medium))
@@ -118,16 +127,8 @@ struct MenuBarContentView: View {
 
     // MARK: - 数值格式
 
-    private var upText: String {
-        MenuBarNumber.speed(snapshot.network.uploadBytesPerSecond)
-    }
-
-    private var downText: String {
-        MenuBarNumber.speed(snapshot.network.downloadBytesPerSecond)
-    }
-
     /// 网络两行的行距(负值让两行更紧凑)
-    private var lineSpacing: CGFloat { -1.5 }
+    private var lineSpacing: CGFloat { -0.5 }
 
     private func valueText(for item: BarItem) -> String {
         switch item {
@@ -138,7 +139,8 @@ struct MenuBarContentView: View {
             return Format.percentNumber(snapshot.memory.usedFraction) + "%"
 
         case .networkSpeed:
-            return downText
+            // 网络走专用布局(箭头 / 数字 / 单位三列), 这里不会用到。
+            return ""
 
         case .diskActivity:
             return "R" + MenuBarNumber.bytes(snapshot.disk.readBytesPerSecond)
@@ -182,10 +184,22 @@ struct MenuBarContentView: View {
 
 enum MenuBarNumber {
 
-    /// 速率: 0.5KB/s、12.3MB/s —— 不带空格。
-    static func speed(_ value: Double) -> String {
-        guard value.isFinite, value >= 0 else { return "—" }
-        return compact(value) + "B/s"
+    /// 速率拆成「数字 + 单位」两部分。
+    ///
+    /// 数字固定为 `xy.z`(最多 4 个字符): 小于 10 时省略十位的 0(0.0、4.6),
+    /// 档位不合适时靠单位变化表示量级(42.0KB/s、0.7MB/s)。
+    static func speed(_ value: Double) -> (number: String, unit: String) {
+        let units = ["B/s", "KB/s", "MB/s", "GB/s", "TB/s"]
+        var number = (value.isFinite && value > 0) ? value : 0
+        var index = 0
+
+        while index < units.count - 1 {
+            let text = String(format: "%.1f", number)
+            if text.count <= 4 { break }
+            number /= 1000
+            index += 1
+        }
+        return (String(format: "%.1f", number), units[index])
     }
 
     /// 字节数: 635K、1.2M —— 不带空格。
