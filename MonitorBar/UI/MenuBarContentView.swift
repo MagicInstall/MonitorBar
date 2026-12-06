@@ -30,7 +30,7 @@ struct MenuBarContentView: View {
                     .frame(width: slotWidth(for: item), height: 22, alignment: .leading)
             }
         }
-        .font(.custom("AvenirNextCondensed-Medium", size: 10.5))
+        .font(.custom("SFCompactText-Regular", size: 10.5))
         .foregroundStyle(.primary)
         .padding(.horizontal, 3)
         .frame(height: 22)
@@ -52,13 +52,13 @@ struct MenuBarContentView: View {
 
         switch item {
         case .cpuPercent, .memoryPercent:
-            width += 26
+            width += 28
         case .networkSpeed:
-            width += 42
+            width += 54
         case .diskActivity:
             width += 64
         case .cpuTemperature, .gpuTemperature:
-            width += 27
+            width += 24
         case .fanSpeed:
             width += 26
         }
@@ -98,13 +98,13 @@ struct MenuBarContentView: View {
                 Text("↑" + up.number + up.unit)
                 Text("↓" + down.number + down.unit)
             }
-            .font(.custom("AvenirNextCondensed-Medium", size: 10.5))
+            .font(.custom("SFCompactText-Regular", size: 10.5))
             .lineLimit(1)
             .minimumScaleFactor(0.75)
-            .frame(width: 42, alignment: .leading)
+            .frame(width: 54, alignment: .leading)
         } else {
             Text(valueText(for: item))
-                .font(.custom("AvenirNextCondensed-Medium", size: 11))
+                .font(.custom("SFCompactText-Medium", size: 11))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity, alignment: .trailing)
