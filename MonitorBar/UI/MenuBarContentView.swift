@@ -55,7 +55,7 @@ struct MenuBarContentView: View {
         case .cpuPercent, .memoryPercent:
             width += 30
         case .networkSpeed:
-            width += 46
+            width += 54
         case .diskActivity:
             width += 64
         case .cpuTemperature, .gpuTemperature:
@@ -92,14 +92,14 @@ struct MenuBarContentView: View {
     private func valueView(for item: BarItem) -> some View {
         if item == .networkSpeed {
             // 两行小字: ↑ 上传 / ↓ 下载
-            VStack(alignment: .leading, spacing: -1) {
+            VStack(alignment: .leading, spacing: -1.5) {
                 Text(upText)
                 Text(downText)
             }
-            .font(.system(size: 8.5, weight: .medium, design: .monospaced))
+            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-            .frame(width: 46, alignment: .leading)
+            .frame(width: 54, alignment: .leading)
         } else {
             Text(valueText(for: item))
                 .font(.system(size: 10.5, weight: .medium, design: .monospaced))
