@@ -83,7 +83,9 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
         super.init(window: window)
 
         setUpToolbar()
-        show(.general, animated: false)
+        let initial = ProcessInfo.processInfo.environment["MB_SETTINGS_PAGE"]
+            .flatMap { Page(rawValue: $0) } ?? .general
+        show(initial, animated: false)
         window.center()
     }
 
