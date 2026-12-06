@@ -30,8 +30,7 @@ struct MenuBarContentView: View {
                     .frame(width: slotWidth(for: item), height: 22, alignment: .leading)
             }
         }
-        .font(.system(size: 11, weight: .medium, design: .rounded))
-        .monospacedDigit()
+        .font(.system(size: 11, weight: .medium))
         .foregroundStyle(.primary)
         .padding(.horizontal, 3)
         .frame(height: 22)
@@ -91,18 +90,26 @@ struct MenuBarContentView: View {
     @ViewBuilder
     private func valueView(for item: BarItem) -> some View {
         if item == .networkSpeed {
-            // 两行小字: ↑ 上传 / ↓ 下载
-            VStack(alignment: .leading, spacing: -1.5) {
-                Text(upText)
-                Text(downText)
+            // 两行: 箭头占固定的一列(上下箭头左对齐), 数值右对齐
+            HStack(alignment: .center, spacing: 2) {
+                VStack(spacing: lineSpacing) {
+                    Text("↑")
+                    Text("↓")
+                }
+                .frame(width: 9)
+
+                VStack(alignment: .trailing, spacing: lineSpacing) {
+                    Text(upText)
+                    Text(downText)
+                }
+                .frame(width: 43, alignment: .trailing)
             }
-            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+            .font(.system(size: 9.5, weight: .regular))
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-            .frame(width: 54, alignment: .leading)
         } else {
             Text(valueText(for: item))
-                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                .font(.system(size: 10.5, weight: .medium))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -112,12 +119,15 @@ struct MenuBarContentView: View {
     // MARK: - 数值格式
 
     private var upText: String {
-        "↑" + MenuBarNumber.speed(snapshot.network.uploadBytesPerSecond)
+        MenuBarNumber.speed(snapshot.network.uploadBytesPerSecond)
     }
 
     private var downText: String {
-        "↓" + MenuBarNumber.speed(snapshot.network.downloadBytesPerSecond)
+        MenuBarNumber.speed(snapshot.network.downloadBytesPerSecond)
     }
+
+    /// 网络两行的行距(负值让两行更紧凑)
+    private var lineSpacing: CGFloat { -1.5 }
 
     private func valueText(for item: BarItem) -> String {
         switch item {
