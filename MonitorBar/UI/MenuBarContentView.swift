@@ -30,7 +30,7 @@ struct MenuBarContentView: View {
                     .frame(width: slotWidth(for: item), height: 22, alignment: .leading)
             }
         }
-        .font(.system(size: 11, weight: .medium))
+        .font(.custom("AvenirNextCondensed-Medium", size: 10.5))
         .foregroundStyle(.primary)
         .padding(.horizontal, 3)
         .frame(height: 22)
@@ -52,13 +52,13 @@ struct MenuBarContentView: View {
 
         switch item {
         case .cpuPercent, .memoryPercent:
-            width += 30
+            width += 26
         case .networkSpeed:
-            width += 54
+            width += 42
         case .diskActivity:
             width += 64
         case .cpuTemperature, .gpuTemperature:
-            width += 30
+            width += 27
         case .fanSpeed:
             width += 26
         }
@@ -90,35 +90,21 @@ struct MenuBarContentView: View {
     @ViewBuilder
     private func valueView(for item: BarItem) -> some View {
         if item == .networkSpeed {
-            // 三列: 箭头(左对齐) | 数字(右对齐, 最多 xy.z) | 单位(左对齐)
+            // 两行, 箭头紧贴数字: 「↑39.9KB/s」——数字格式固定为 xy.z, 单位表示量级。
             let up = MenuBarNumber.speed(snapshot.network.uploadBytesPerSecond)
             let down = MenuBarNumber.speed(snapshot.network.downloadBytesPerSecond)
 
-            HStack(alignment: .center, spacing: 0) {
-                VStack(spacing: lineSpacing) {
-                    Text("↑")
-                    Text("↓")
-                }
-                .frame(width: 7)
-
-                VStack(alignment: .trailing, spacing: lineSpacing) {
-                    Text(up.number)
-                    Text(down.number)
-                }
-                .frame(width: 22, alignment: .trailing)
-
-                VStack(alignment: .leading, spacing: lineSpacing) {
-                    Text(up.unit)
-                    Text(down.unit)
-                }
-                .frame(width: 24, alignment: .leading)
+            VStack(alignment: .leading, spacing: lineSpacing) {
+                Text("↑" + up.number + up.unit)
+                Text("↓" + down.number + down.unit)
             }
-            .font(.system(size: 10.5, weight: .regular))
+            .font(.custom("AvenirNextCondensed-Medium", size: 10.5))
             .lineLimit(1)
             .minimumScaleFactor(0.75)
+            .frame(width: 42, alignment: .leading)
         } else {
             Text(valueText(for: item))
-                .font(.system(size: 10.5, weight: .medium))
+                .font(.custom("AvenirNextCondensed-Medium", size: 11))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity, alignment: .trailing)
