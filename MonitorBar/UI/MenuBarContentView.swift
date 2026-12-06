@@ -110,21 +110,37 @@ struct MenuBarContentView: View {
         }
     }
 
-    /// 两行数值块(网络 / 磁盘共用): 「↑xy.z单位」, 整串右对齐、箭头紧贴数字。
+    /// 两行数值块(网络 / 磁盘共用)。
+    ///
+    /// 三列: 箭头(上下对齐) | 数字(右对齐) | 单位(左对齐)。
+    /// 这样走势图离第一列只有 2–3pt, 不会被右对齐留出的空白推远。
     private func twoLineValues(up: Double, down: Double) -> some View {
         let upValue = MenuBarNumber.speed(up)
         let downValue = MenuBarNumber.speed(down)
 
-        return VStack(alignment: .trailing, spacing: lineSpacing) {
-            Text("↑" + upValue.number + upValue.unit)
-            Text("↓" + downValue.number + downValue.unit)
+        return HStack(alignment: .center, spacing: 0) {
+            VStack(spacing: lineSpacing) {
+                Text("↑")
+                Text("↓")
+            }
+            .frame(width: 8)
+
+            VStack(alignment: .trailing, spacing: lineSpacing) {
+                Text(upValue.number)
+                Text(downValue.number)
+            }
+            .frame(width: 22, alignment: .trailing)
+
+            VStack(alignment: .leading, spacing: lineSpacing) {
+                Text(upValue.unit)
+                Text(downValue.unit)
+            }
+            .frame(width: 24, alignment: .leading)
         }
         .font(.custom("SFCompactText-Regular", size: 10.5))
         .lineLimit(1)
         .minimumScaleFactor(0.75)
-        .frame(width: 54, alignment: .trailing)
     }
-
 
     // MARK: - 数值格式
 
