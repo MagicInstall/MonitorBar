@@ -35,7 +35,7 @@ struct DashboardView: View {
             Divider()
             footer
         }
-        .frame(width: 348, height: 700)
+        .frame(width: 348, height: 760)
         .background(.ultraThinMaterial)
     }
 
@@ -200,10 +200,10 @@ struct DashboardView: View {
                           symbol: "internaldrive",
                           subtitle: "可用 \(Format.byteString(Double(disk.freeBytes)))") {
             HStack(spacing: 16) {
-                speedColumn(symbol: "arrow.down.to.line",
+                speedColumn(symbol: "arrow.down",
                             title: "读取",
                             text: Format.bytesPerSecond(disk.readBytesPerSecond))
-                speedColumn(symbol: "arrow.up.to.line",
+                speedColumn(symbol: "arrow.up",
                             title: "写入",
                             text: Format.bytesPerSecond(disk.writeBytesPerSecond))
                 Spacer()

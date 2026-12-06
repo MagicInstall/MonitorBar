@@ -49,9 +49,9 @@ final class StatusItemController: NSObject {
             .environmentObject(settings)
             .environmentObject(monitor)
         let controller = NSHostingController(rootView: root)
-        controller.view.frame = NSRect(x: 0, y: 0, width: 348, height: 700)
+        controller.view.frame = NSRect(x: 0, y: 0, width: 348, height: 760)
         popover.contentViewController = controller
-        popover.contentSize = NSSize(width: 348, height: 700)
+        popover.contentSize = NSSize(width: 348, height: 760)
         popover.behavior = .transient
         popover.animates = true
 
