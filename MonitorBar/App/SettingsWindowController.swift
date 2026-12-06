@@ -45,9 +45,9 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
         /// 每页内容尺寸
         var contentSize: NSSize {
             switch self {
-            case .general: return NSSize(width: 480, height: 460)
-            case .menuBar: return NSSize(width: 440, height: 430)
-            case .sensors: return NSSize(width: 440, height: 520)
+            case .general: return NSSize(width: 380, height: 350)
+            case .menuBar: return NSSize(width: 410, height: 430)
+            case .sensors: return NSSize(width: 380, height: 520)
             case .about: return NSSize(width: 380, height: 220)
             }
         }
@@ -72,7 +72,7 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
     private var hostingController: NSHostingController<AnyView>?
 
     private init() {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 460),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 430),
                               styleMask: [.titled, .closable],
                               backing: .buffered,
                               defer: false)

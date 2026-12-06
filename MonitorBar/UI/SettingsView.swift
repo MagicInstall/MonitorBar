@@ -77,22 +77,6 @@ struct GeneralSettingsView: View {
                 Text("启动")
             }
 
-            Section {
-                HStack {
-                    Text("SMC 连接")
-                    Spacer()
-                    Text(monitor.smcAvailable ? "已连接" : "不可用")
-                        .foregroundStyle(monitor.smcAvailable ? .green : .red)
-                }
-                HStack {
-                    Text("温度传感器")
-                    Spacer()
-                    Text("\(monitor.snapshot.thermals.count) 个")
-                        .foregroundStyle(.secondary)
-                }
-            } header: {
-                Text("状态")
-            }
         }
         .formStyle(.grouped)
         .safeAreaInset(edge: .bottom) {
@@ -105,17 +89,19 @@ struct GeneralSettingsView: View {
             .padding(.horizontal, 18)
             .padding(.bottom, 10)
         }
-        .frame(width: 480, height: 460)
+        .frame(width: 380, height: 350)
         .onAppear(perform: refreshLoginState)
     }
 
-    /// 芯片 / 核心数 / 内存 等小字信息(从「关于」页挪过来)
+    /// 芯片 / 核心数 / 内存 / SMC / 传感器数量, 统一放在页面底部一行小字
     private var deviceSummary: String {
         var parts: [String] = []
         if let chip = chipName { parts.append(chip) }
         parts.append("\(monitor.snapshot.cpu.cores.count) 核")
         let memory = Format.byteString(Double(monitor.snapshot.memory.total))
         if memory != "—" { parts.append("内存 " + memory) }
+        parts.append(monitor.smcAvailable ? "SMC 已连接" : "SMC 不可用")
+        parts.append("温度传感器 \(monitor.snapshot.thermals.count) 个")
         return parts.joined(separator: " · ")
     }
 
@@ -159,9 +145,12 @@ struct MenuBarSettingsView: View {
                 }
             } header: {
                 Text("拖动调整显示顺序")
-            } footer: {
-                Text("勾选的项目按顺序显示在菜单栏, 未勾选的排在下方; 把某一项拖到上方会自动勾选。每一行右侧可以单独开关 图标 / 图表 / 数值。")
+            }
+
+            Section {
+                Text("勾选的项目按顺序显示在菜单栏, 未勾选的排在下方; 拖到上方会自动勾选。每行右侧可单独开关 图标 / 图表 / 数值。")
                     .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -173,7 +162,7 @@ struct MenuBarSettingsView: View {
             }
         }
         .listStyle(.inset)
-        .frame(width: 440, height: 430)
+        .frame(width: 380, height: 350)
     }
 }
 
@@ -201,7 +190,7 @@ struct MenuBarItemRow: View {
                 .padding(.bottom, 2)
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Toggle("", isOn: Binding(get: { settings.isEnabled(item) },
                                          set: { settings.setEnabled(item, $0) }))
                     .labelsHidden()
@@ -248,7 +237,7 @@ struct MenuBarItemRow: View {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(isOn ? Color.accentColor : Color.secondary.opacity(0.45))
-                .frame(width: 22, height: 20)
+                .frame(width: 20, height: 20)
                 .background(
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .fill(isOn ? Color.accentColor.opacity(0.14) : Color.clear)
@@ -344,7 +333,7 @@ struct SensorSettingsView: View {
             }
             .listStyle(.inset)
         }
-        .frame(width: 440, height: 520)
+        .frame(width: 380, height: 520)
     }
 
     private func roleOrder(_ role: ThermalRole) -> Int {
