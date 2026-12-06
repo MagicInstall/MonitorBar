@@ -90,18 +90,20 @@ struct MenuBarContentView: View {
     @ViewBuilder
     private func valueView(for item: BarItem) -> some View {
         if item == .networkSpeed {
-            // 两行, 箭头紧贴数字: 「↑39.9KB/s」——数字格式固定为 xy.z, 单位表示量级。
+            // 整串右对齐: 两行右边缘齐平, 箭头紧贴数字。
+            // 因为数字长度是动态的(3~4 字符), 两行的箭头会有几 pt 的水平错位,
+            // 这是「右对齐 + 箭头紧贴」两个要求同时成立时唯一的表现形式。
             let up = MenuBarNumber.speed(snapshot.network.uploadBytesPerSecond)
             let down = MenuBarNumber.speed(snapshot.network.downloadBytesPerSecond)
 
-            VStack(alignment: .leading, spacing: lineSpacing) {
+            VStack(alignment: .trailing, spacing: lineSpacing) {
                 Text("↑" + up.number + up.unit)
                 Text("↓" + down.number + down.unit)
             }
             .font(.custom("SFCompactText-Regular", size: 10.5))
             .lineLimit(1)
             .minimumScaleFactor(0.75)
-            .frame(width: 54, alignment: .leading)
+            .frame(width: 54, alignment: .trailing)
         } else {
             Text(valueText(for: item))
                 .font(.custom("SFCompactText-Medium", size: 11))
