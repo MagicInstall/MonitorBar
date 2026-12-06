@@ -46,8 +46,8 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
         var contentSize: NSSize {
             switch self {
             case .general: return NSSize(width: 380, height: 350)
-            case .menuBar: return NSSize(width: 410, height: 430)
-            case .sensors: return NSSize(width: 380, height: 520)
+            case .menuBar: return NSSize(width: 340, height: 500)
+            case .sensors: return NSSize(width: 340, height: 520)
             case .about: return NSSize(width: 380, height: 220)
             }
         }
@@ -141,32 +141,32 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
     private func show(_ page: Page, animated: Bool) {
         guard let window else { return }
 
-        let oldFrame = window.frame
-        let oldContent = window.contentRect(forFrameRect: oldFrame).size
+        // 以「顶部 + 水平中心」为锚点计算新位置, 避免累积漂移
+        let anchor = CGPoint(x: window.frame.midX, y: window.frame.maxY)
 
         let root = AnyView(page.makeView()
             .environmentObject(AppSettings.shared)
             .environmentObject(SystemMonitor.shared))
 
         let hosting = NSHostingController(rootView: root)
-        hosting.view.frame = NSRect(origin: .zero, size: page.contentSize)
         hostingController = hosting
-        window.contentView = hosting.view
 
+        // 用普通 NSView 做容器, 避免 SwiftUI 的 Auto Layout 约束限制窗口尺寸
+        let container = NSView(frame: NSRect(origin: .zero, size: page.contentSize))
+        hosting.view.frame = container.bounds
+        hosting.view.autoresizingMask = [.width, .height]
+        container.addSubview(hosting.view)
+
+        window.contentView = container
+        window.contentMinSize = NSSize(width: 100, height: 100)
+        window.contentMaxSize = NSSize(width: 2000, height: 2000)
         window.toolbar?.selectedItemIdentifier = page.identifier
 
-        let size = page.contentSize
-        var frame = oldFrame
-        frame.size.width += size.width - oldContent.width
-        frame.size.height += size.height - oldContent.height
-        // 以「顶部 + 水平中心」为基准缩放, 而不是从左下角拉伸
-        frame.origin.x = oldFrame.midX - frame.size.width / 2
-        frame.origin.y = oldFrame.maxY - frame.size.height
-
+        var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: page.contentSize))
+        frame.origin.x = anchor.x - frame.width / 2
+        frame.origin.y = anchor.y - frame.height
         window.setFrame(frame, display: true, animate: animated)
     }
-
-    // MARK: - 对外
 
     func present() {
         NSApp.activate(ignoringOtherApps: true)

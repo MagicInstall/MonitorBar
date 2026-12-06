@@ -25,6 +25,7 @@ struct GeneralSettingsView: View {
             Section {
                 HStack(spacing: 10) {
                     Text("刷新间隔")
+                        .layoutPriority(1)
                     Slider(value: Binding(get: { settings.refreshInterval },
                                           set: { newValue in
                                               settings.refreshInterval = newValue
@@ -32,11 +33,13 @@ struct GeneralSettingsView: View {
                                           }),
                            in: 0.5...10,
                            step: 0.5)
+                        .frame(maxWidth: .infinity)
                     Text(String(format: "%.1f 秒", settings.refreshInterval))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                         .frame(width: 44, alignment: .trailing)
                 }
+                .frame(maxWidth: .infinity)
             } header: {
                 Text("采样")
             }
@@ -80,14 +83,13 @@ struct GeneralSettingsView: View {
         }
         .formStyle(.grouped)
         .safeAreaInset(edge: .bottom) {
-            HStack {
-                Text(deviceSummary)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 18)
-            .padding(.bottom, 10)
+            Text(deviceSummary)
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 10)
         }
         .frame(width: 380, height: 350)
         .onAppear(perform: refreshLoginState)
@@ -139,6 +141,7 @@ struct MenuBarSettingsView: View {
                     MenuBarItemRow(item: entry.element,
                                    isFirstHidden: entry.offset == settings.barItems.count
                                        && settings.barItems.count < settings.orderedItems.count)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
                 }
                 .onMove { source, destination in
                     settings.move(from: source, to: destination)
@@ -148,7 +151,7 @@ struct MenuBarSettingsView: View {
             }
 
             Section {
-                Text("勾选的项目按顺序显示在菜单栏, 未勾选的排在下方; 拖到上方会自动勾选。每行右侧可单独开关 图标 / 图表 / 数值。")
+                Text("拖到上方自动勾选; 每行右侧可单独开关图标 / 图表 / 数值。")
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -190,7 +193,7 @@ struct MenuBarItemRow: View {
                 .padding(.bottom, 2)
             }
 
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 Toggle("", isOn: Binding(get: { settings.isEnabled(item) },
                                          set: { settings.setEnabled(item, $0) }))
                     .labelsHidden()
@@ -237,7 +240,7 @@ struct MenuBarItemRow: View {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(isOn ? Color.accentColor : Color.secondary.opacity(0.45))
-                .frame(width: 20, height: 20)
+                .frame(width: 18, height: 20)
                 .background(
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .fill(isOn ? Color.accentColor.opacity(0.14) : Color.clear)
@@ -333,7 +336,7 @@ struct SensorSettingsView: View {
             }
             .listStyle(.inset)
         }
-        .frame(width: 380, height: 520)
+        .frame(width: 340, height: 520)
     }
 
     private func roleOrder(_ role: ThermalRole) -> Int {

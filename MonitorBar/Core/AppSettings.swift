@@ -22,13 +22,13 @@ enum BarItem: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .cpuPercent: return "CPU 占用率"
-        case .memoryPercent: return "内存占用率"
-        case .networkSpeed: return "网络速率"
-        case .diskActivity: return "磁盘活动"
+        case .cpuPercent: return "CPU"
+        case .memoryPercent: return "内存"
+        case .networkSpeed: return "网络"
+        case .diskActivity: return "磁盘"
         case .cpuTemperature: return "CPU 温度"
         case .gpuTemperature: return "GPU 温度"
-        case .fanSpeed: return "风扇转速"
+        case .fanSpeed: return "风扇"
         }
     }
 
