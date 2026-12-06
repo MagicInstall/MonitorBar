@@ -1,0 +1,181 @@
+//
+//  Components.swift
+//  MonitorBar
+//
+//  界面通用组件: 迷你折线图、进度条、卡片、数值标签。
+//
+
+import SwiftUI
+
+// MARK: - 颜色
+
+enum MeterColor {
+    static func forUsage(_ fraction: Double) -> Color {
+        if fraction < 0.6 { return .green }
+        if fraction < 0.85 { return .orange }
+        return .red
+    }
+}
+
+// MARK: - 迷你折线图
+
+struct Sparkline: View {
+    var values: [Double]
+    var maxValue: Double? = nil
+    var color: Color = .accentColor
+    var lineWidth: CGFloat = 1.4
+    var showsFill: Bool = false
+
+    var body: some View {
+        GeometryReader { geometry in
+            let points = normalizedPoints(in: geometry.size)
+
+            ZStack {
+                if showsFill, points.count > 1 {
+                    Path { path in
+                        path.move(to: CGPoint(x: 0, y: geometry.size.height))
+                        for point in points { path.addLine(to: point) }
+                        path.addLine(to: CGPoint(x: geometry.size.width, y: geometry.size.height))
+                        path.closeSubpath()
+                    }
+                    .fill(
+                        LinearGradient(colors: [color.opacity(0.35), color.opacity(0.02)],
+                                       startPoint: .top,
+                                       endPoint: .bottom)
+                    )
+                }
+
+                Path { path in
+                    guard points.count > 1 else { return }
+                    path.move(to: points[0])
+                    for point in points.dropFirst() { path.addLine(to: point) }
+                }
+                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
+            }
+        }
+        .drawingGroup()
+    }
+
+    private func normalizedPoints(in size: CGSize) -> [CGPoint] {
+        guard values.count > 1, size.width > 0, size.height > 0 else { return [] }
+
+        let upper: Double
+        if let maxValue, maxValue > 0 {
+            upper = maxValue
+        } else {
+            upper = max(values.max() ?? 1, 0.0001)
+        }
+
+        let step = size.width / CGFloat(values.count - 1)
+        return values.enumerated().map { index, value in
+            let ratio = max(0, min(1, value / upper))
+            return CGPoint(x: CGFloat(index) * step,
+                           y: size.height - CGFloat(ratio) * size.height)
+        }
+    }
+}
+
+// MARK: - 进度条
+
+struct LevelBar: View {
+    var fraction: Double
+    var color: Color
+    var height: CGFloat = 6
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(color.opacity(0.18))
+                Capsule()
+                    .fill(color)
+                    .frame(width: max(0, min(1, fraction)) * geometry.size.width)
+            }
+        }
+        .frame(height: height)
+    }
+}
+
+// MARK: - 卡片
+
+struct MetricCard<Content: View>: View {
+    var title: String
+    var symbol: String
+    var subtitle: String? = nil
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+                        .monospacedDigit()
+                }
+            }
+            content()
+        }
+        .padding(9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+        )
+    }
+}
+
+// MARK: - 数值
+
+/// 大号数值 + 单位
+struct MetricValue: View {
+    var value: String
+    var unit: String? = nil
+    var color: Color = .primary
+    var size: CGFloat = 22
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 2) {
+            Text(value)
+                .font(.system(size: size, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(color)
+            if let unit {
+                Text(unit)
+                    .font(.system(size: size * 0.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// 键值行
+struct DetailRow: View {
+    var label: String
+    var value: String
+    var valueColor: Color = .primary
+
+    var body: some View {
+        HStack {
+            Text(label)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Text(value)
+                .font(.system(size: 11, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(valueColor)
+        }
+    }
+}
