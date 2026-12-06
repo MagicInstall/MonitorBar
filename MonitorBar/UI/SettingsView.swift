@@ -144,8 +144,10 @@ struct MenuBarSettingsView: View {
     var body: some View {
         List {
             Section {
-                ForEach(settings.orderedItems, id: \.self) { item in
-                    MenuBarItemRow(item: item)
+                ForEach(Array(settings.orderedItems.enumerated()), id: \.element) { entry in
+                    MenuBarItemRow(item: entry.element,
+                                   isFirstHidden: entry.offset == settings.barItems.count
+                                       && settings.barItems.count < settings.orderedItems.count)
                 }
                 .onMove { source, destination in
                     settings.move(from: source, to: destination)
@@ -168,45 +170,67 @@ struct MenuBarSettingsView: View {
     }
 }
 
-/// 菜单栏设置里的一行: 勾选 + 名称 + 图标/图表/数值(以及内存的饼图)开关。
+/// 菜单栏设置里的一行: 勾选 + 名称 + 图标/图表/数值(以及内存的饼图)开关 + 拖动把手。
 struct MenuBarItemRow: View {
 
     let item: BarItem
+    var isFirstHidden: Bool = false
+
     @EnvironmentObject private var settings: AppSettings
 
     var body: some View {
         let options = settings.display(for: item)
 
-        HStack(spacing: 8) {
-            Toggle("", isOn: Binding(get: { settings.isEnabled(item) },
-                                     set: { settings.setEnabled(item, $0) }))
-                .labelsHidden()
-                .toggleStyle(.checkbox)
-
-            Image(systemName: item.symbolName)
-                .frame(width: 16)
-                .foregroundStyle(.secondary)
-
-            Text(item.title)
-
-            Spacer(minLength: 8)
-
-            optionButton(help: "显示图标", symbol: "photo", isOn: options.icon) {
-                settings.toggle(\.icon, for: item)
-            }
-            optionButton(help: "显示图表", symbol: "chart.xyaxis.line", isOn: options.chart) {
-                settings.toggle(\.chart, for: item)
-            }
-            optionButton(help: "显示数值", symbol: "textformat.123", isOn: options.value) {
-                settings.toggle(\.value, for: item)
-            }
-            if item.supportsPie {
-                optionButton(help: "用方形饼图显示内存构成", symbol: "chart.pie.fill", isOn: options.pie) {
-                    settings.toggle(\.pie, for: item)
+        VStack(alignment: .leading, spacing: 4) {
+            if isFirstHidden {
+                // 已勾选 / 未勾选的分界
+                VStack(alignment: .leading, spacing: 3) {
+                    DashedLine()
+                    Text("未显示 · 拖到上方即启用")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
                 }
+                .padding(.top, 8)
+                .padding(.bottom, 2)
             }
+
+            HStack(spacing: 8) {
+                Toggle("", isOn: Binding(get: { settings.isEnabled(item) },
+                                         set: { settings.setEnabled(item, $0) }))
+                    .labelsHidden()
+                    .toggleStyle(.checkbox)
+
+                Image(systemName: item.symbolName)
+                    .frame(width: 16)
+                    .foregroundStyle(.secondary)
+
+                Text(item.title)
+
+                Spacer(minLength: 8)
+
+                optionButton(help: "显示图标", symbol: "photo", isOn: options.icon) {
+                    settings.toggle(\.icon, for: item)
+                }
+                optionButton(help: "显示图表", symbol: "chart.xyaxis.line", isOn: options.chart) {
+                    settings.toggle(\.chart, for: item)
+                }
+                if item.supportsPie {
+                    optionButton(help: "用方形饼图显示内存构成", symbol: "chart.pie.fill", isOn: options.pie) {
+                        settings.toggle(\.pie, for: item)
+                    }
+                }
+                optionButton(help: "显示数值", symbol: "textformat.123", isOn: options.value) {
+                    settings.toggle(\.value, for: item)
+                }
+
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.tertiary)
+                    .padding(.leading, 4)
+                    .help("拖动调整顺序")
+            }
+            .padding(.vertical, 1)
         }
-        .padding(.vertical, 2)
     }
 
     private func optionButton(help: String,
@@ -225,6 +249,21 @@ struct MenuBarItemRow: View {
         }
         .buttonStyle(.plain)
         .help(help)
+    }
+}
+
+/// 虚线分隔线
+struct DashedLine: View {
+    var body: some View {
+        GeometryReader { geometry in
+            Path { path in
+                path.move(to: CGPoint(x: 0, y: 0.5))
+                path.addLine(to: CGPoint(x: geometry.size.width, y: 0.5))
+            }
+            .stroke(style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            .foregroundStyle(.secondary.opacity(0.55))
+        }
+        .frame(height: 1)
     }
 }
 
