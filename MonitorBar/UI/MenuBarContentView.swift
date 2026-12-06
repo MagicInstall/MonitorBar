@@ -8,8 +8,7 @@
 //
 //  ⚠️ 宽度必须稳定: 每个指标都放在固定宽度的槽位里, 数字与单位如何变化
 //  (37% → 100%、512B/s → 12.3MB/s)都不会改变整体宽度, 否则状态栏会
-//  “跳动”, 非常晃眼。文本一律使用等宽字体 + minimumScaleFactor,
-//  宁可缩小字号, 也不撑开布局。
+//  “跳动”, 非常晃眼。文本一律使用最小缩放, 宁可缩小字号, 也不撑开布局。
 //
 
 import SwiftUI
@@ -19,8 +18,7 @@ struct MenuBarContentView: View {
     var items: [BarItem]
     var snapshot: Snapshot
     var histories: [BarItem: [Double]]
-    var showIcons: Bool
-    var showSparkline: Bool
+    var displays: [BarItem: BarItemDisplay]
     var colorScheme: ColorScheme
 
     var body: some View {
@@ -30,7 +28,7 @@ struct MenuBarContentView: View {
                     .frame(width: slotWidth(for: item), height: 22, alignment: .leading)
             }
         }
-        .font(.custom("SFCompactText-Regular", size: 10.5))
+        .font(.custom("SFCompactText-Medium", size: 10.5))
         .foregroundStyle(.primary)
         .padding(.horizontal, 3)
         .frame(height: 22)
@@ -39,58 +37,92 @@ struct MenuBarContentView: View {
 
     // MARK: - 固定宽度的槽位
 
-    /// 图标占位宽度
     private let iconWidth: CGFloat = 13
+    private let chartSize: CGFloat = 20
 
-    /// 走势图: 正方形, 高度与网络两行文字的可视高度一致
-    private let sparkSize: CGFloat = 20
+    private func display(_ item: BarItem) -> BarItemDisplay {
+        displays[item] ?? BarItemDisplay()
+    }
+
+    /// 是否显示图表位(走势图, 或内存的饼图)。
+    private func showsChart(for item: BarItem) -> Bool {
+        let options = display(item)
+        if item.supportsPie && options.pie { return true }
+        return options.chart
+    }
 
     private func slotWidth(for item: BarItem) -> CGFloat {
+        let options = display(item)
         var width: CGFloat = 0
-        if showIcons { width += iconWidth + 2 }
-        if showSparkline, supportsSparkline(item) { width += sparkSize + 3 }
-
-        switch item {
-        case .cpuPercent, .memoryPercent:
-            width += 22
-        case .networkSpeed, .diskActivity:
-            width += 54
-        case .cpuTemperature, .gpuTemperature:
-            width += 20
-        case .fanSpeed:
-            width += 25
-        }
-        return width
+        if options.icon { width += iconWidth + 2 }
+        if showsChart(for: item) { width += chartSize + 3 }
+        if options.value { width += valueWidth(for: item) }
+        return max(width, 1)
     }
+
+    private func valueWidth(for item: BarItem) -> CGFloat {
+        switch item {
+        case .cpuPercent, .memoryPercent: return 22
+        case .networkSpeed, .diskActivity: return 54
+        case .cpuTemperature, .gpuTemperature: return 20
+        case .fanSpeed: return 25
+        }
+    }
+
+    // MARK: - 单个组件
 
     @ViewBuilder
     private func itemView(for item: BarItem) -> some View {
+        let options = display(item)
+
         HStack(spacing: 2) {
-            if showIcons {
+            if options.icon {
                 Image(systemName: item.symbolName)
                     .font(.system(size: 10, weight: .semibold))
                     .frame(width: iconWidth)
             }
 
-            if showSparkline, supportsSparkline(item) {
+            if showsChart(for: item) {
+                chartView(for: item)
+            }
+
+            if options.value {
+                valueView(for: item)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func chartView(for item: BarItem) -> some View {
+        let options = display(item)
+
+        Group {
+            if item == .memoryPercent && options.pie {
+                MemoryPie(app: Double(snapshot.memory.app),
+                          wired: Double(snapshot.memory.wired),
+                          compressed: Double(snapshot.memory.compressed),
+                          swap: Double(snapshot.memory.swapUsed),
+                          free: Double(max(0, snapshot.memory.total
+                                           - snapshot.memory.app
+                                           - snapshot.memory.wired
+                                           - snapshot.memory.compressed)))
+            } else {
                 Sparkline(values: histories[item] ?? [],
                           maxValue: sparklineMaximum(for: item),
                           color: .primary.opacity(0.9),
                           lineWidth: 1)
-                    .frame(width: sparkSize, height: sparkSize)
-                    .background(
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(Color.primary.opacity(0.10))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .stroke(Color.primary.opacity(0.35), lineWidth: 0.5)
-                    )
-                    .clipped()
             }
-
-            valueView(for: item)
         }
+        .frame(width: chartSize, height: chartSize)
+        .background(
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(Color.primary.opacity(0.10))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .stroke(Color.primary.opacity(0.35), lineWidth: 0.5)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
     }
 
     @ViewBuilder
@@ -113,7 +145,6 @@ struct MenuBarContentView: View {
     /// 两行数值块(网络 / 磁盘共用)。
     ///
     /// 三列: 箭头(上下对齐) | 数字(右对齐) | 单位(左对齐)。
-    /// 这样走势图离第一列只有 2–3pt, 不会被右对齐留出的空白推远。
     private func twoLineValues(up: Double, down: Double) -> some View {
         let upValue = MenuBarNumber.speed(up)
         let downValue = MenuBarNumber.speed(down)
@@ -144,7 +175,6 @@ struct MenuBarContentView: View {
 
     // MARK: - 数值格式
 
-    /// 网络两行的行距(负值让两行更紧凑)
     private var lineSpacing: CGFloat { -0.5 }
 
     private func valueText(for item: BarItem) -> String {
@@ -155,13 +185,8 @@ struct MenuBarContentView: View {
         case .memoryPercent:
             return Format.percentNumber(snapshot.memory.usedFraction) + "%"
 
-        case .networkSpeed:
-            // 网络走专用布局(箭头 / 数字 / 单位三列), 这里不会用到。
+        case .networkSpeed, .diskActivity:
             return ""
-
-        case .diskActivity:
-            return "R" + MenuBarNumber.bytes(snapshot.disk.readBytesPerSecond)
-                + " W" + MenuBarNumber.bytes(snapshot.disk.writeBytesPerSecond)
 
         case .cpuTemperature:
             guard let value = snapshot.cpuTemperature else { return "—" }
@@ -176,9 +201,6 @@ struct MenuBarContentView: View {
             return String(format: "%.0f", fan.rpm)
         }
     }
-
-    /// 所有指标都显示走势图。
-    private func supportsSparkline(_ item: BarItem) -> Bool { true }
 
     private func sparklineMaximum(for item: BarItem) -> Double? {
         switch item {
@@ -233,8 +255,6 @@ enum MenuBarNumber {
             digits = 0
         } else if number >= 100 {
             digits = 0
-        } else if number >= 10 {
-            digits = 1
         } else {
             digits = 1
         }
