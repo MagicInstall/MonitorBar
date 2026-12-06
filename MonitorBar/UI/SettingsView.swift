@@ -143,32 +143,88 @@ struct MenuBarSettingsView: View {
 
     var body: some View {
         List {
-            Section("在菜单栏中显示(按勾选先后排列)") {
-                ForEach(BarItem.allCases) { item in
-                    Toggle(isOn: Binding(get: { settings.isBarItemEnabled(item) },
-                                         set: { settings.toggleBarItem(item, enabled: $0) })) {
-                        Label {
-                            Text(item.title)
-                        } icon: {
-                            Image(systemName: item.symbolName)
-                        }
-                    }
+            Section {
+                ForEach(settings.orderedItems, id: \.self) { item in
+                    MenuBarItemRow(item: item)
                 }
-            }
-
-            Section("显示选项") {
-                Toggle("菜单栏显示图标", isOn: $settings.showIcons)
-                Toggle("显示迷你走势图", isOn: $settings.showSparkline)
-                Toggle("右键菜单显示每个核心的使用率", isOn: $settings.showPerCoreMenu)
+                .onMove { source, destination in
+                    settings.move(from: source, to: destination)
+                }
+            } header: {
+                Text("拖动调整显示顺序")
+            } footer: {
+                Text("勾选的项目按顺序显示在菜单栏, 未勾选的排在下方; 把某一项拖到上方会自动勾选。每一行右侧可以单独开关 图标 / 图表 / 数值。")
+                    .font(.system(size: 10))
             }
 
             Section {
-                Text("菜单栏空间不足时, 系统会自动隐藏部分图标。")
+                Toggle("右键菜单显示每个核心的使用率", isOn: $settings.showPerCoreMenu)
+                Text("菜单栏空间不足时, 系统会自动隐藏部分图标, 建议同时显示不超过 4 项。")
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
             }
         }
         .listStyle(.inset)
+    }
+}
+
+/// 菜单栏设置里的一行: 勾选 + 名称 + 图标/图表/数值(以及内存的饼图)开关。
+struct MenuBarItemRow: View {
+
+    let item: BarItem
+    @EnvironmentObject private var settings: AppSettings
+
+    var body: some View {
+        let options = settings.display(for: item)
+
+        HStack(spacing: 8) {
+            Toggle("", isOn: Binding(get: { settings.isEnabled(item) },
+                                     set: { settings.setEnabled(item, $0) }))
+                .labelsHidden()
+                .toggleStyle(.checkbox)
+
+            Image(systemName: item.symbolName)
+                .frame(width: 16)
+                .foregroundStyle(.secondary)
+
+            Text(item.title)
+
+            Spacer(minLength: 8)
+
+            optionButton(help: "显示图标", symbol: "photo", isOn: options.icon) {
+                settings.toggle(\.icon, for: item)
+            }
+            optionButton(help: "显示图表", symbol: "chart.xyaxis.line", isOn: options.chart) {
+                settings.toggle(\.chart, for: item)
+            }
+            optionButton(help: "显示数值", symbol: "textformat.123", isOn: options.value) {
+                settings.toggle(\.value, for: item)
+            }
+            if item.supportsPie {
+                optionButton(help: "用方形饼图显示内存构成", symbol: "chart.pie.fill", isOn: options.pie) {
+                    settings.toggle(\.pie, for: item)
+                }
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func optionButton(help: String,
+                              symbol: String,
+                              isOn: Bool,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(isOn ? Color.accentColor : Color.secondary.opacity(0.45))
+                .frame(width: 22, height: 20)
+                .background(
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(isOn ? Color.accentColor.opacity(0.14) : Color.clear)
+                )
+        }
+        .buttonStyle(.plain)
+        .help(help)
     }
 }
 

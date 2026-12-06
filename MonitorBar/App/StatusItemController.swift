@@ -112,11 +112,15 @@ final class StatusItemController: NSObject {
             .fanSpeed: monitor.fanHistory.values,
         ]
 
+        var displayMap: [BarItem: BarItemDisplay] = [:]
+        for item in BarItem.allCases {
+            displayMap[item] = settings.display(for: item)
+        }
+
         let content = MenuBarContentView(items: items,
                                          snapshot: monitor.snapshot,
                                          histories: histories,
-                                         showIcons: settings.showIcons,
-                                         showSparkline: settings.showSparkline,
+                                         displays: displayMap,
                                          colorScheme: menuBarColorScheme())
 
         guard let image = renderToImage(content) else { return }

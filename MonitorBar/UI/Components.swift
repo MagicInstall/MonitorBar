@@ -179,3 +179,73 @@ struct DetailRow: View {
         }
     }
 }
+
+// MARK: - 内存方形饼图
+
+/// 内存构成饼图: 应用 / 联动 / 压缩 / 交换 / 空闲, 按比例分片。
+struct MemoryPie: View {
+
+    var app: Double
+    var wired: Double
+    var compressed: Double
+    var swap: Double
+    var free: Double
+
+    private var segments: [(value: Double, color: Color)] {
+        let raw: [(Double, Color)] = [
+            (max(0, app), .blue),
+            (max(0, wired), .orange),
+            (max(0, compressed), .purple),
+            (max(0, swap), .red),
+            (max(0, free), Color.primary.opacity(0.15)),
+        ]
+        let total = raw.reduce(0) { $0 + $1.0 }
+        guard total > 0 else { return [] }
+        return raw.map { (value: $0.0 / total, color: $0.1) }
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let side = min(geometry.size.width, geometry.size.height)
+            let rect = CGRect(x: (geometry.size.width - side) / 2,
+                              y: (geometry.size.height - side) / 2,
+                              width: side,
+                              height: side)
+            let slices = segments
+
+            if slices.count <= 1 {
+                Circle()
+                    .fill(slices.first?.color ?? Color.primary.opacity(0.15))
+                    .padding(side * 0.02)
+            } else {
+                ZStack {
+                    ForEach(Array(slices.enumerated()), id: \.offset) { entry in
+                        piePath(start: startFraction(of: entry.offset, in: slices),
+                                end: startFraction(of: entry.offset, in: slices) + entry.element.value,
+                                in: rect)
+                            .fill(entry.element.color)
+                    }
+                }
+            }
+        }
+    }
+
+    private func startFraction(of index: Int, in slices: [(value: Double, color: Color)]) -> Double {
+        slices.prefix(index).reduce(0) { $0 + $1.value }
+    }
+
+    private func piePath(start: Double, end: Double, in rect: CGRect) -> Path {
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let radius = min(rect.width, rect.height) / 2
+
+        var path = Path()
+        path.move(to: center)
+        path.addArc(center: center,
+                    radius: radius,
+                    startAngle: .degrees(-90 + start * 360),
+                    endAngle: .degrees(-90 + end * 360),
+                    clockwise: false)
+        path.closeSubpath()
+        return path
+    }
+}
