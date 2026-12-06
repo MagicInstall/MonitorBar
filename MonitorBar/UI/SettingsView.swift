@@ -9,25 +9,33 @@ import SwiftUI
 import AppKit
 
 struct SettingsView: View {
+
     @State private var tab = 0
 
     var body: some View {
-        TabView(selection: $tab) {
-            GeneralSettingsView()
-                .tag(0)
-                .tabItem { Label("通用", systemImage: "gearshape") }
+        VStack(spacing: 0) {
+            // 自绘分页条: 不显示系统 TabView 的标签栏背景。
+            Picker("", selection: $tab) {
+                Text("通用").tag(0)
+                Text("菜单栏").tag(1)
+                Text("传感器").tag(2)
+                Text("关于").tag(3)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 340)
+            .padding(.top, 12)
+            .padding(.bottom, 10)
 
-            MenuBarSettingsView()
-                .tag(1)
-                .tabItem { Label("菜单栏", systemImage: "menubar.rectangle") }
-
-            SensorSettingsView()
-                .tag(2)
-                .tabItem { Label("传感器", systemImage: "thermometer.medium") }
-
-            AboutView()
-                .tag(3)
-                .tabItem { Label("关于", systemImage: "info.circle") }
+            Group {
+                switch tab {
+                case 0: GeneralSettingsView()
+                case 1: MenuBarSettingsView()
+                case 2: SensorSettingsView()
+                default: AboutView()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(width: 480, height: 540)
     }
