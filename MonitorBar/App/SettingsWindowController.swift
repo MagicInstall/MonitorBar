@@ -45,9 +45,9 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
         /// 每页内容尺寸
         var contentSize: NSSize {
             switch self {
-            case .general: return NSSize(width: 480, height: 520)
-            case .menuBar: return NSSize(width: 500, height: 520)
-            case .sensors: return NSSize(width: 500, height: 520)
+            case .general: return NSSize(width: 480, height: 460)
+            case .menuBar: return NSSize(width: 440, height: 430)
+            case .sensors: return NSSize(width: 440, height: 520)
             case .about: return NSSize(width: 380, height: 220)
             }
         }
@@ -69,8 +69,10 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
 
     static let shared = SettingsWindowController()
 
+    private var hostingController: NSHostingController<AnyView>?
+
     private init() {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 470),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 460),
                               styleMask: [.titled, .closable],
                               backing: .buffered,
                               defer: false)
@@ -137,23 +139,29 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
     // MARK: - 页面切换
 
     private func show(_ page: Page, animated: Bool) {
-        let root = page.makeView()
-            .environmentObject(AppSettings.shared)
-            .environmentObject(SystemMonitor.shared)
-
-        let hosting = NSHostingController(rootView: root)
-        window?.contentViewController = hosting
-        window?.toolbar?.selectedItemIdentifier = page.identifier
-
-        let size = page.contentSize
         guard let window else { return }
 
-        var frame = window.frame
-        let contentRect = window.contentRect(forFrameRect: frame)
-        let deltaHeight = size.height - contentRect.height
-        frame.origin.y -= deltaHeight
-        frame.size.height += deltaHeight
-        frame.size.width += size.width - contentRect.width
+        let oldFrame = window.frame
+        let oldContent = window.contentRect(forFrameRect: oldFrame).size
+
+        let root = AnyView(page.makeView()
+            .environmentObject(AppSettings.shared)
+            .environmentObject(SystemMonitor.shared))
+
+        let hosting = NSHostingController(rootView: root)
+        hosting.view.frame = NSRect(origin: .zero, size: page.contentSize)
+        hostingController = hosting
+        window.contentView = hosting.view
+
+        window.toolbar?.selectedItemIdentifier = page.identifier
+
+        let size = page.contentSize
+        var frame = oldFrame
+        frame.size.width += size.width - oldContent.width
+        frame.size.height += size.height - oldContent.height
+        // 以「顶部 + 水平中心」为基准缩放, 而不是从左下角拉伸
+        frame.origin.x = oldFrame.midX - frame.size.width / 2
+        frame.origin.y = oldFrame.maxY - frame.size.height
 
         window.setFrame(frame, display: true, animate: animated)
     }

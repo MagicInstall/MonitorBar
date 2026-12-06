@@ -23,20 +23,20 @@ struct GeneralSettingsView: View {
     var body: some View {
         Form {
             Section {
-                HStack {
+                HStack(spacing: 10) {
                     Text("刷新间隔")
-                    Spacer()
+                    Slider(value: Binding(get: { settings.refreshInterval },
+                                          set: { newValue in
+                                              settings.refreshInterval = newValue
+                                              monitor.updateInterval(newValue)
+                                          }),
+                           in: 0.5...10,
+                           step: 0.5)
                     Text(String(format: "%.1f 秒", settings.refreshInterval))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
+                        .frame(width: 44, alignment: .trailing)
                 }
-                Slider(value: Binding(get: { settings.refreshInterval },
-                                      set: { newValue in
-                                          settings.refreshInterval = newValue
-                                          monitor.updateInterval(newValue)
-                                      }),
-                       in: 0.5...10,
-                       step: 0.5)
             } header: {
                 Text("采样")
             }
@@ -90,16 +90,22 @@ struct GeneralSettingsView: View {
                     Text("\(monitor.snapshot.thermals.count) 个")
                         .foregroundStyle(.secondary)
                 }
-                Text(deviceSummary)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             } header: {
-                Text("设备")
+                Text("状态")
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 470)
+        .safeAreaInset(edge: .bottom) {
+            HStack {
+                Text(deviceSummary)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 18)
+            .padding(.bottom, 10)
+        }
+        .frame(width: 480, height: 460)
         .onAppear(perform: refreshLoginState)
     }
 
@@ -156,6 +162,7 @@ struct MenuBarSettingsView: View {
             } footer: {
                 Text("勾选的项目按顺序显示在菜单栏, 未勾选的排在下方; 把某一项拖到上方会自动勾选。每一行右侧可以单独开关 图标 / 图表 / 数值。")
                     .font(.system(size: 10))
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Section {
@@ -166,7 +173,7 @@ struct MenuBarSettingsView: View {
             }
         }
         .listStyle(.inset)
-        .frame(width: 500, height: 520)
+        .frame(width: 440, height: 430)
     }
 }
 
@@ -337,7 +344,7 @@ struct SensorSettingsView: View {
             }
             .listStyle(.inset)
         }
-        .frame(width: 500, height: 520)
+        .frame(width: 440, height: 520)
     }
 
     private func roleOrder(_ role: ThermalRole) -> Int {
