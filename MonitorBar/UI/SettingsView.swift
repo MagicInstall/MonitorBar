@@ -151,17 +151,14 @@ struct MenuBarSettingsView: View {
             }
 
             Section {
-                Text("拖到上方自动勾选; 每行右侧可单独开关图标 / 图表 / 数值。")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Section {
                 Toggle("右键菜单显示每个核心的使用率", isOn: $settings.showPerCoreMenu)
                 Text("菜单栏空间不足时, 系统会自动隐藏部分图标, 建议同时显示不超过 4 项。")
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } footer: {
+                Text("拖到上方自动勾选; 每行右侧可单独开关图标 / 图表 / 数值。")
+                    .font(.system(size: 10))
             }
         }
         .listStyle(.inset)
