@@ -28,13 +28,20 @@ struct Sparkline: View {
 
     /// 曲线下方是否用「和曲线相同的颜色」填满。
     ///
-    /// 填充不透明, 与折线同色, 合起来就是一个实心面积图(菜单栏用)。
+    /// 填充不透明, 与折线同色, 合起来就是一个实心面积图。
     /// 与 `showsFill` 的渐变填充二选一; 同时打开时以实心填充为准。
     var showsSolidFill: Bool = false
 
+    /// 用柱状(阶梯)显示, 不再用折线连接采样点。
+    ///
+    /// 每根柱子占满一个采样槽, 相邻柱子的高度差形成竖直台阶;
+    /// 柱子之间没有缝隙, 拼起来就是一块阶梯状的实心面积。
+    /// 打开时忽略 `showsSolidFill` / `showsFill` 和折线。
+    var showsBars: Bool = false
+
     /// 图表四周的圆角半径(0 = 直角)。
     ///
-    /// 填充与折线会被裁到这个圆角矩形里, 所以底部两个角也是圆的;
+    /// 填充/柱体与折线都会被裁到这个圆角矩形里, 所以底部两个角也是圆的;
     /// 顶部的两个角由 `showsTopBorder` 的边框圆角负责。
     var cornerRadius: CGFloat = 0
 
@@ -53,9 +60,12 @@ struct Sparkline: View {
             let points = normalizedPoints(in: geometry.size)
 
             ZStack {
-                // 填充 + 折线裁成圆角; 底部的两个圆角就来自这里。
+                // 面积/柱体 + 折线裁成圆角; 底部的两个圆角就来自这里。
                 Group {
-                    if showsSolidFill, points.count > 1 {
+                    if showsBars, points.count > 1 {
+                        barsPath(in: geometry.size, points: points)
+                            .fill(color)
+                    } else if showsSolidFill, points.count > 1 {
                         areaPath(in: geometry.size, points: points)
                             .fill(color)
                     } else if showsFill, points.count > 1 {
@@ -67,12 +77,15 @@ struct Sparkline: View {
                             )
                     }
 
-                    Path { path in
-                        guard points.count > 1 else { return }
-                        path.move(to: points[0])
-                        for point in points.dropFirst() { path.addLine(to: point) }
+                    // 柱状模式下不画折线, 避免把柱子顶角又用斜线连起来。
+                    if !showsBars {
+                        Path { path in
+                            guard points.count > 1 else { return }
+                            path.move(to: points[0])
+                            for point in points.dropFirst() { path.addLine(to: point) }
+                        }
+                        .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .butt, lineJoin: .round))
                     }
-                    .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .butt, lineJoin: .round))
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height)
                 .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
@@ -112,6 +125,30 @@ struct Sparkline: View {
         Path { path in
             path.move(to: CGPoint(x: 0, y: size.height))
             for point in points { path.addLine(to: point) }
+            path.addLine(to: CGPoint(x: size.width, y: size.height))
+            path.closeSubpath()
+        }
+    }
+
+    /// 柱状/阶梯路径: 每根柱子占满 `width / count` 的槽。
+    ///
+    /// 只画竖边和水平的柱顶; 相邻柱子高度不同时是一段竖直台阶,
+    /// 不会出现斜线。柱子之间没有缝隙, 填充后就是一块阶梯面积。
+    private func barsPath(in size: CGSize, points: [CGPoint]) -> Path {
+        Path { path in
+            guard !points.isEmpty else { return }
+
+            let barWidth = size.width / CGFloat(points.count)
+            path.move(to: CGPoint(x: 0, y: size.height))
+
+            for (index, point) in points.enumerated() {
+                let left = CGFloat(index) * barWidth
+                let right = left + barWidth
+                // 先竖直到这根柱子的高度, 再水平走完柱顶
+                path.addLine(to: CGPoint(x: left, y: point.y))
+                path.addLine(to: CGPoint(x: right, y: point.y))
+            }
+
             path.addLine(to: CGPoint(x: size.width, y: size.height))
             path.closeSubpath()
         }
