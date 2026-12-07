@@ -48,9 +48,6 @@ struct MenuBarContentView: View {
     var items: [BarItem]
     var snapshot: Snapshot
     var histories: [BarItem: [Double]]
-    /// 每项历史里「最新一个采样」的全局序号(即 `History.totalAppended - 1`)。
-    /// 走势图用它锚定时间刻度, 让刻度随采样真的向左移动。
-    var historyAnchors: [BarItem: Int] = [:]
     var displays: [BarItem: BarItemDisplay]
     var colorScheme: ColorScheme
 
@@ -95,19 +92,9 @@ struct MenuBarContentView: View {
 
     // 【尺寸-2b】菜单栏走势图显示最近多少个采样。
     // History 本身保留 90 个(面板里的大图要用 3 分钟窗口), 但 20pt 宽的菜单栏
-    // 塞 90 个点时每个采样只占 0.22pt, 一次刷新位移不到半个像素, 看起来就像
-    // 停住了。这里只取最近 45 个(默认 2 秒刷新 ≈ 90 秒), 每个采样约 0.45pt,
-    // 每 tick 的横向移动肉眼可见。
+    // 塞 90 个点会挤成一团; 这里只取最近 45 个(默认 2 秒刷新 ≈ 90 秒),
+    // 实心面积的轮廓更清楚。
     private let chartWindow = 45
-
-    // 【尺寸-2c】时间刻度间隔: 每多少个采样画一根淡色竖线。
-    // 45 个采样的窗口里会有 3 根, 它们跟着窗口左移, 所以即使曲线是一条
-    // 水平直线, 也能看出图表在持续前进。
-    private let chartTickInterval = 15
-
-    // 【颜色-1】折线下方实心填充的不透明度(0 = 不填充)。
-    // 填充画在时间刻度下面, 所以刻度仍然透得出来。
-    private let chartFillOpacity = 0.28
 
     private func display(_ item: BarItem) -> BarItemDisplay {
         displays[item] ?? BarItemDisplay()
@@ -194,47 +181,40 @@ struct MenuBarContentView: View {
     private func chartView(for item: BarItem) -> some View {
         let options = display(item)
 
-        Group {
-            if item == .memoryPercent && options.pie {
-                // 内存饼图: 蓝=应用、橙=联动、紫=压缩、红=交换、灰=剩余(缓存+空闲)。
-                // 各片按数值比例分割, 具体画法见 Components.swift 的 MemoryPie。
-                MemoryPie(app: Double(snapshot.memory.app),
-                          wired: Double(snapshot.memory.wired),
-                          compressed: Double(snapshot.memory.compressed),
-                          swap: Double(snapshot.memory.swapUsed),
-                          free: Double(max(0, snapshot.memory.total
-                                           - snapshot.memory.app
-                                           - snapshot.memory.wired
-                                           - snapshot.memory.compressed)))
-            } else {
-                // 走势图: 曲线用 .primary 的 90% 不透明度, 线宽 1。
-                // 缩放基准见下方 sparklineMaximum(for:)。
-                //
-                // newestIndex + tickInterval: 画「时间刻度」, 让刻度跟随
-                // 采样左移。这样即使数值完全不变、曲线是水平直线, 也能看出
-                // 图表在一直前进(纯折线左右平移在像素上无法分辨)。
-                Sparkline(values: chartValues(for: item),
-                          maxValue: sparklineMaximum(for: item),
-                          color: .primary.opacity(0.9),
-                          lineWidth: 1,
-                          solidFillOpacity: chartFillOpacity,
-                          newestIndex: newestIndex(for: item),
-                          tickInterval: chartTickInterval)
-            }
+        if item == .memoryPercent && options.pie {
+            // 内存饼图: 蓝=应用、橙=联动、紫=压缩、红=交换、灰=剩余(缓存+空闲)。
+            // 各片按数值比例分割, 具体画法见 Components.swift 的 MemoryPie。
+            // 饼图保留底色与描边, 便于看清方形边界。
+            MemoryPie(app: Double(snapshot.memory.app),
+                      wired: Double(snapshot.memory.wired),
+                      compressed: Double(snapshot.memory.compressed),
+                      swap: Double(snapshot.memory.swapUsed),
+                      free: Double(max(0, snapshot.memory.total
+                                       - snapshot.memory.app
+                                       - snapshot.memory.wired
+                                       - snapshot.memory.compressed)))
+                // 【尺寸-2】图表位的实际尺寸(正方形, 等于 chartSize)。
+                .frame(width: chartSize, height: chartSize)
+                .background(
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(Color.primary.opacity(0.10))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .stroke(Color.primary.opacity(0.35), lineWidth: 0.5)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+        } else {
+            // 走势图: 不加外框、底色和时间刻度, 直接画「实心面积图」——
+            // 曲线与下方填充同色、完全不透明, 合起来是一块干净的轮廓。
+            // 缩放基准见下方 sparklineMaximum(for:)。
+            Sparkline(values: chartValues(for: item),
+                      maxValue: sparklineMaximum(for: item),
+                      color: .primary,
+                      lineWidth: 1,
+                      showsSolidFill: true)
+                .frame(width: chartSize, height: chartSize)
         }
-        // 【尺寸-2】图表位的实际尺寸(正方形, 等于 chartSize)。
-        .frame(width: chartSize, height: chartSize)
-        // 底色: 10% 不透明度的主色(深色壁纸下是一层淡淡的白, 浅色下是灰)。
-        .background(
-            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .fill(Color.primary.opacity(0.10))
-        )
-        // 边框: 0.5pt 描边, 用于看清图表实际占用的区域。
-        .overlay(
-            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .stroke(Color.primary.opacity(0.35), lineWidth: 0.5)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
     }
 
     /// 数值位: 网络/磁盘走两行块, 其余走单行文本。
@@ -328,13 +308,6 @@ struct MenuBarContentView: View {
     /// 走势图只画最近 `chartWindow` 个采样, 这里统一裁一次。
     private func chartValues(for item: BarItem) -> [Double] {
         Array((histories[item] ?? []).suffix(chartWindow))
-    }
-
-    /// 最新采样在全局时间轴上的序号。
-    /// 没传 anchor 的调用(例如预览/画布)退化为按当前数组计算, 此时刻度不移动。
-    private func newestIndex(for item: BarItem) -> Int {
-        if let anchor = historyAnchors[item] { return anchor }
-        return (histories[item]?.count ?? 0) - 1
     }
 
     /// 走势图的纵向缩放基准:
