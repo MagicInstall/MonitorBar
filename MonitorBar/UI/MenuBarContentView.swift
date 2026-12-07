@@ -25,7 +25,7 @@
 //  ┃        ↑             ↑              ↑                            ┃
 //  ┃     图标列宽      图表列宽        数值列宽(右对齐)                  ┃
 //  ┃                                                                  ┃
-//  ┃  两行数值块(网络/磁盘共用, 槽位宽 40, 整串右对齐):                    ┃
+//  ┃  两行数值块(网络/磁盘共用, 槽位宽 49, 整串右对齐):                    ┃
 //  ┃  ┌──────────────────────────────────────────┐                    ┃
 //  ┃  │                              ↑45KB/s     │                    ┃
 //  ┃  │                             ↓2.0MB/s     │                    ┃
@@ -71,7 +71,7 @@ struct MenuBarContentView: View {
             }
         }
         // 整个菜单栏的基础字号(SF Compact, 比 SF Pro 略窄)。
-        // 单行数值另有 11pt 字号, 两行数值另有 10.5pt 字号(见下文)。
+        // 单行数值另有 11pt 字号, 两行数值另有 10pt 字号(见下文)。
         .font(.custom("SFCompactText-Medium", size: 10.5))
         .foregroundStyle(.primary)
         // 图片总高度, 与上面的槽位高度保持一致。
@@ -105,6 +105,10 @@ struct MenuBarContentView: View {
     // 水平直线, 也能看出图表在持续前进。
     private let chartTickInterval = 15
 
+    // 【颜色-1】折线下方实心填充的不透明度(0 = 不填充)。
+    // 填充画在时间刻度下面, 所以刻度仍然透得出来。
+    private let chartFillOpacity = 0.28
+
     private func display(_ item: BarItem) -> BarItemDisplay {
         displays[item] ?? BarItemDisplay()
     }
@@ -137,16 +141,21 @@ struct MenuBarContentView: View {
     ///
     /// 这些数字不是"最小宽度", 而是**写死的宽度** —— 这是整条菜单栏不抖动的关键:
     /// 数值从 `9%` 变到 `100%`、从 `512B/s` 变到 `12.3MB/s` 时, 列宽不变,
-    /// 只有里面的文字重新排布; 放不下时由 minimumScaleFactor 缩小字号。
+    /// 只有里面的文字重新排布。
+    ///
+    /// 两行块按「最宽的字符串」定宽, 这样两行数值的字号就能写死, 不再随字符数
+    /// 缩放: SF Compact 10pt 下最长串 `↑999MB/s` 约 48.1pt, 槽位 49 实际给出
+    /// 49~50pt 的文字区(取决于图标/图表开关, 见 slotWidth 的 +2/+3 补偿),
+    /// 正好放得下最长串, 还留 1~2pt 余量。单行数值仍保留 minimumScaleFactor 兜底。
     ///
     /// - cpuPercent / memoryPercent: 22 → 放得下 `100%`
-    /// - networkSpeed / diskActivity: 40 → 两行块整串右对齐(不再拆列)
+    /// - networkSpeed / diskActivity: 49 → 两行块整串右对齐(最长串不缩放)
     /// - cpuTemperature / gpuTemperature: 20 → 放得下 `100°`
     /// - fanSpeed: 25 → 放得下 `7199`
     private func valueWidth(for item: BarItem) -> CGFloat {
         switch item {
         case .cpuPercent, .memoryPercent: return 22
-        case .networkSpeed, .diskActivity: return 40
+        case .networkSpeed, .diskActivity: return 49
         case .cpuTemperature, .gpuTemperature: return 20
         case .fanSpeed: return 25
         }
@@ -208,6 +217,7 @@ struct MenuBarContentView: View {
                           maxValue: sparklineMaximum(for: item),
                           color: .primary.opacity(0.9),
                           lineWidth: 1,
+                          solidFillOpacity: chartFillOpacity,
                           newestIndex: newestIndex(for: item),
                           tickInterval: chartTickInterval)
             }
@@ -259,8 +269,8 @@ struct MenuBarContentView: View {
     /// 【对齐-2】整串右对齐: 两行的右边缘永远对齐;
     /// 箭头紧贴数字(不再有列的固定留白), 数字最多 3 字符(规则见 MenuBarNumber.speed)。
     ///
-    /// 宽度由调用方的槽位(valueWidth = 40)决定; 最长串(`↑999MB/s`)放不下时
-    /// 会等比缩小到 75% 以内, 而不会把状态栏撑宽。
+    /// 宽度由调用方的槽位(valueWidth = 49)决定; 槽位已按最长串(`↑999MB/s`)定宽,
+    /// 所以这里的字号是固定的: 不管数值是 `0.0KB/s` 还是 `999MB/s`, 两行都同样大。
     private func twoLineValues(up: Double, down: Double) -> some View {
         let upValue = MenuBarNumber.speed(up)
         let downValue = MenuBarNumber.speed(down)
@@ -269,10 +279,12 @@ struct MenuBarContentView: View {
             Text("↑" + upValue.number + upValue.unit)
             Text("↓" + downValue.number + downValue.unit)
         }
-        // 两行字比单行数值小一点(10.5 vs 11), 这样两行叠起来才能塞进 22pt。
-        .font(.custom("SFCompactText-Regular", size: 10.5))
+        // 两行字比单行数值小一点(10 vs 11), 这样两行叠起来 + 负行距才能塞进 22pt。
+        //
+        // ⚠️ 这里不能再加 minimumScaleFactor: 槽位已经按最长串留够宽度, 再缩放
+        // 只会让每一行按自己的字符数缩成不同字号(两行一大一小, 刷新时还会来回跳)。
+        .font(.custom("SFCompactText-Regular", size: 10))
         .lineLimit(1)
-        .minimumScaleFactor(0.75)
         // 在固定宽度的槽位里靠右排列, 保证两行右边缘对齐。
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
@@ -282,7 +294,10 @@ struct MenuBarContentView: View {
     /// 【间距-4】两行之间的行距(负值 = 更紧凑)。
     /// 影响: 上下两行数字的垂直间距, 以及箭头与数字的垂直对齐。
     /// 调大(趋近 0)→ 两行更松但可能超出 22pt 高度; 调小 → 更挤。
-    private var lineSpacing: CGFloat { -0.5 }
+    ///
+    /// 字号固定为 10pt 后, 两行的自然高度会略超 22pt(第二行 `/` 的下缘被裁掉),
+    /// 所以收在 -1.5: 既保住两行之分, 又让文字完整落在 22pt 的高度里。
+    private var lineSpacing: CGFloat { -1.5 }
 
     /// 单行指标的文本内容(网络/磁盘不用这个, 它们走 twoLineValues)。
     private func valueText(for item: BarItem) -> String {
