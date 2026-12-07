@@ -25,12 +25,12 @@
 //  ┃        ↑             ↑              ↑                            ┃
 //  ┃     图标列宽      图表列宽        数值列宽(右对齐)                  ┃
 //  ┃                                                                  ┃
-//  ┃  两行数值块(网络/磁盘共用, 总宽 52 = 6 + 22 + 24):                    ┃
-//  ┃  ┌──────┬────────────────────┬──────────────────────────┐        ┃
-//  ┃  │  ↑   │            41.5    │ KB/s                     │        ┃
-//  ┃  │  ↓   │             2.0    │ MB/s                     │        ┃
-//  ┃  └──────┴────────────────────┴──────────────────────────┘        ┃
-//  ┃   箭头列 6     数字列 22(右对齐)      单位列 24(左对齐)             ┃
+//  ┃  两行数值块(网络/磁盘共用, 总宽 43 = 6 + 22 + 15):                    ┃
+//  ┃  ┌──────┬────────────────────┬───────────────┐                  ┃
+//  ┃  │  ↑   │            41.5    │ KB/s          │                  ┃
+//  ┃  │  ↓   │             2.0    │ MB/s          │                  ┃
+//  ┃  └──────┴────────────────────┴───────────────┘                  ┃
+//  ┃   箭头列 6     数字列 22(右对齐)      单位列 15(左对齐)            ┃
 //  ┃                                                                  ┃
 //  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 //
@@ -128,13 +128,13 @@ struct MenuBarContentView: View {
     /// 只有里面的文字重新排布; 放不下时由 minimumScaleFactor 缩小字号。
     ///
     /// - cpuPercent / memoryPercent: 22 → 放得下 `100%`
-    /// - networkSpeed / diskActivity: 52 → 两行块(6 + 22 + 24)
+    /// - networkSpeed / diskActivity: 43 → 两行块(6 + 22 + 15)
     /// - cpuTemperature / gpuTemperature: 20 → 放得下 `100°`
     /// - fanSpeed: 25 → 放得下 `7199`
     private func valueWidth(for item: BarItem) -> CGFloat {
         switch item {
         case .cpuPercent, .memoryPercent: return 22
-        case .networkSpeed, .diskActivity: return 52
+        case .networkSpeed, .diskActivity: return 43
         case .cpuTemperature, .gpuTemperature: return 20
         case .fanSpeed: return 25
         }
@@ -237,7 +237,7 @@ struct MenuBarContentView: View {
     ///
     ///      ↑      41.5    KB/s
     ///      ↓       2.0    MB/s
-    ///      └6─┘   └─22─┘  └──24──┘
+    ///      └6─┘   └─22─┘  └─15─┘
     ///       箭头     数字     单位
     ///
     /// 【对齐-2】
@@ -265,12 +265,12 @@ struct MenuBarContentView: View {
             }
             .frame(width: 22, alignment: .trailing)
 
-            // 【尺寸-4c】单位列, 宽 24pt, 左对齐(放得下 `KB/s`/`MB/s`/`B/s`)。
+            // 【尺寸-4c】单位列, 宽 15pt, 左对齐。
             VStack(alignment: .leading, spacing: lineSpacing) {
                 Text(upValue.unit)
                 Text(downValue.unit)
             }
-            .frame(width: 24, alignment: .leading)
+            .frame(width: 15, alignment: .leading)
         }
         // 两行字比单行数值小一点(10.5 vs 11), 这样两行叠起来才能塞进 22pt。
         .font(.custom("SFCompactText-Regular", size: 10.5))
