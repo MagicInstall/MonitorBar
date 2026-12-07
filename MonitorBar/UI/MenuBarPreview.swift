@@ -29,33 +29,23 @@ extension Snapshot {
 
     /// 一份固定的假数据, 用来预览菜单栏排版。
     ///
-    /// 各字段与菜单栏上看到的内容对应关系:
-    ///
-    ///   cpu.total            → `CPU` 项右侧的 `37%`
-    ///   cpu.cores[*].usage   → 设置页/面板里的每核占用(菜单栏不显示, 但保持数据完整)
-    ///   cpu.loadAverages     → 面板里的负载(菜单栏不显示)
-    ///
-    ///   memory.app/wired/compressed/swapUsed
-    ///                        → 内存饼图的分片(蓝/橙/紫/红);
-    ///                          free 由 total - app - wired - compressed 推出来, 是灰色的"剩余"
-    ///   memory.usedFraction  → 如果内存项选的是"数值"而不是饼图, 显示的 `66%` 就是它
-    ///
-    ///   network.uploadBytesPerSecond   → 网络块第一行(↑)的数字
-    ///   network.downloadBytesPerSecond → 网络块第二行(↓)的数字
-    ///
-    ///   disk.writeBytesPerSecond → 磁盘块第一行(↑)
-    ///   disk.readBytesPerSecond  → 磁盘块第二行(↓)
-    ///
-    ///   thermals(role: .cpu) → `CPU 温度` 项的数字(取该角色里的最大值)
-    ///   thermals(role: .gpu) → `GPU 温度` 项的数字
-    ///   fans[0].rpm           → `风扇` 项的数字
-    ///   power.systemWatts     → 只在面板里显示(菜单栏不显示)
+    /// 各字段驱动的显示位置:
+    ///   - cpu.total / cpu.cores / cpu.loadAverages → CPU 项的数值、面板里的核心与负载
+    ///   - memory.app / wired / compressed / swapUsed → 内存饼图的分片;
+    ///     灰色「剩余」片由 total 减去前三项推出来, 不用 memory.free
+    ///   - memory.usedFraction → 内存项若选「数值」而不是饼图, 显示的就是它
+    ///   - network.uploadBytesPerSecond → 网络块第一行(↑),
+    ///     downloadBytesPerSecond → 第二行(↓)
+    ///   - disk.writeBytesPerSecond → 磁盘块第一行(↑),
+    ///     readBytesPerSecond → 第二行(↓)
+    ///   - thermals(按 role) → CPU / GPU 温度项(取该角色最大值)
+    ///   - fans → 风扇项; power → 只在面板里显示
     static var preview: Snapshot {
         var snapshot = Snapshot()
         snapshot.date = Date()
 
         var cpu = CPUSample()
-        cpu.total = 0.37          // 菜单栏 CPU 项显示 37%
+        cpu.total = 0.37          // CPU 项的百分比
         cpu.user = 0.28
         cpu.system = 0.09
         cpu.nice = 0
@@ -70,29 +60,29 @@ extension Snapshot {
         snapshot.cpu = cpu
 
         var memory = MemorySample()
-        memory.total = 17_179_869_184        // 17.2 GB
-        memory.used = 11_811_069_952         // 约 66%
+        memory.total = 17_179_869_184        // 物理内存总量
+        memory.used = 11_811_069_952         // 已用内存(决定百分比)
         memory.app = 5_921_000_000           // 饼图: 蓝
         memory.wired = 2_581_000_000         // 饼图: 橙
         memory.compressed = 3_309_000_000    // 饼图: 紫
         memory.cached = 4_900_000_000
-        memory.free = 300_000_000            // 注意: 饼图的灰色片用的是 total-app-wired-compressed, 不是这个字段
+        memory.free = 300_000_000            // 注意: 饼图灰色片用的是 total-app-wired-compressed, 不是这个字段
         memory.swapUsed = 1_670_000_000      // 饼图: 红
         memory.swapTotal = 3_220_000_000
         memory.pressureLevel = 1
         snapshot.memory = memory
 
         var network = NetworkSample()
-        network.uploadBytesPerSecond = 4_600      // ↑ 4.6KB/s
-        network.downloadBytesPerSecond = 42_000   // ↓ 42.0KB/s(4 字符, 可用来对比 3 字符的情况)
+        network.uploadBytesPerSecond = 4_600      // 网络块第一行(↑)
+        network.downloadBytesPerSecond = 42_000   // 网络块第二行(↓)
         network.totalUploaded = 1_410_000_000
         network.totalDownloaded = 4_300_000_000
         network.activeInterface = "en0"
         snapshot.network = network
 
         var disk = DiskSample()
-        disk.readBytesPerSecond = 45_500      // ↓ 45.5KB/s
-        disk.writeBytesPerSecond = 0          // ↑ 0.0B/s
+        disk.readBytesPerSecond = 45_500      // 磁盘块第二行(↓)
+        disk.writeBytesPerSecond = 0          // 磁盘块第一行(↑)
         disk.freeBytes = 90_300_000_000
         disk.totalBytes = 494_000_000_000
         snapshot.disk = disk
@@ -106,8 +96,7 @@ extension Snapshot {
 }
 
 /// 生成一段正弦曲线, 用作走势图的历史数据。
-/// - base: 基准值; amplitude: 波动幅度。
-/// 想验证"曲线贴满/贴底"的观感, 可以把 amplitude 调大。
+/// - base: 基准值; amplitude: 波动幅度。想看曲线的起伏/贴边效果就调大 amplitude。
 private func previewHistory(from base: Double, amplitude: Double) -> [Double] {
     (0..<30).map { index in
         base + sin(Double(index) / 4.0) * amplitude
@@ -117,7 +106,7 @@ private func previewHistory(from base: Double, amplitude: Double) -> [Double] {
 // MARK: - 预览一: 常用三项(CPU / 内存 / 网络)
 
 /// 对应默认配置: 三个指标, 每项都是「图标 + 走势图 + 数值」。
-/// displays 传空字典 → 全部走 BarItemDisplay 的默认值(icon/chart/value 全开, pie 关闭)。
+/// displays 传空字典即全部使用 BarItemDisplay 的默认值(图标/图表/数值全开)。
 #Preview("菜单栏 · 常用三项") {
     MenuBarContentView(items: [.cpuPercent, .memoryPercent, .networkSpeed],
                        snapshot: .preview,
@@ -130,7 +119,7 @@ private func previewHistory(from base: Double, amplitude: Double) -> [Double] {
                        ],
                        displays: [:],
                        colorScheme: .dark)
-        // 预览的外围留白, 只影响画布, 不影响 App 里菜单栏的 padding(那个在 MenuBarContentView 里)。
+        // 预览的外围留白, 只影响画布, 不影响菜单栏本身。
         .padding(10)
         .background(Color.black)
 }
@@ -138,9 +127,9 @@ private func previewHistory(from base: Double, amplitude: Double) -> [Double] {
 // MARK: - 预览二: 全部七个指标(内存用饼图)
 
 /// 用来检查:
-///   * 七个指标串起来之后的总宽度(真实菜单栏放不下时系统会隐藏整项);
-///   * 内存饼图与走势图的切换效果(displays 里把 pie 设为 true、chart 设为 false);
-///   * 温度/风扇这类"数字 + 图表"的搭配是否协调。
+///   * 七个指标串起来的总宽度(真实菜单栏放不下时, 系统会隐藏整项);
+///   * 内存饼图与走势图的切换效果(pie 与 chart 互斥);
+///   * 温度/风扇这类「数字 + 图表」的搭配是否协调。
 #Preview("菜单栏 · 全部指标(内存用饼图)") {
     MenuBarContentView(items: [.cpuPercent, .memoryPercent, .networkSpeed, .diskActivity,
                                .cpuTemperature, .gpuTemperature, .fanSpeed],
