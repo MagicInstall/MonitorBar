@@ -32,35 +32,68 @@ struct Sparkline: View {
     /// 与 `showsFill` 的渐变填充二选一; 同时打开时以实心填充为准。
     var showsSolidFill: Bool = false
 
+    /// 图表四周的圆角半径(0 = 直角)。
+    ///
+    /// 填充与折线会被裁到这个圆角矩形里, 所以底部两个角也是圆的;
+    /// 顶部的两个角由 `showsTopBorder` 的边框圆角负责。
+    var cornerRadius: CGFloat = 0
+
+    /// 顶部「冖」形上边框。
+    ///
+    /// 横线贴着图表顶部, 左右两条竖线从圆角处向下延伸, 分别停在
+    /// 「最左 / 最右采样点正上方 borderGap」的位置 —— 所以两条竖线的
+    /// 长度会随首尾采样值动态变化, 且不会和曲线/填充连在一起。
+    var showsTopBorder: Bool = false
+    var borderWidth: CGFloat = 0.5
+    var borderGap: CGFloat = 1
+
     var body: some View {
         GeometryReader { geometry in
-            let points = normalizedPoints(in: geometry.size)
+            // 有「冖」边框时, 采样点整体左右各缩进一个线宽:
+            // 边框竖线贴在采样区外侧(竖线右缘正好碰到采样区左缘),
+            // 这样即使紧挨着首采样的第二个值高很多, 填充也不会爬到
+            // 竖线旁边把缝隙盖住。
+            let plotInset = showsTopBorder ? borderWidth : 0
+            let points = normalizedPoints(in: geometry.size, xInset: plotInset)
 
             ZStack {
-                if showsSolidFill, points.count > 1 {
-                    areaPath(in: geometry.size, points: points)
-                        .fill(color)
-                } else if showsFill, points.count > 1 {
-                    areaPath(in: geometry.size, points: points)
-                        .fill(
-                            LinearGradient(colors: [color.opacity(0.35), color.opacity(0.02)],
-                                           startPoint: .top,
-                                           endPoint: .bottom)
-                        )
-                }
+                // 填充 + 折线裁成圆角; 底部的两个圆角就来自这里。
+                Group {
+                    if showsSolidFill, points.count > 1 {
+                        areaPath(in: geometry.size, points: points, xInset: plotInset)
+                            .fill(color)
+                    } else if showsFill, points.count > 1 {
+                        areaPath(in: geometry.size, points: points, xInset: plotInset)
+                            .fill(
+                                LinearGradient(colors: [color.opacity(0.35), color.opacity(0.02)],
+                                               startPoint: .top,
+                                               endPoint: .bottom)
+                            )
+                    }
 
-                Path { path in
-                    guard points.count > 1 else { return }
-                    path.move(to: points[0])
-                    for point in points.dropFirst() { path.addLine(to: point) }
+                    Path { path in
+                        guard points.count > 1 else { return }
+                        path.move(to: points[0])
+                        for point in points.dropFirst() { path.addLine(to: point) }
+                    }
+                    .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .butt, lineJoin: .round))
                 }
-                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+
+                // 「冖」形上边框, 画在最上层, 不参与上面的圆角裁切。
+                if showsTopBorder, points.count > 1 {
+                    topBorderPath(in: geometry.size, points: points)
+                        .stroke(color, style: StrokeStyle(lineWidth: borderWidth,
+                                                          lineCap: .butt,
+                                                          lineJoin: .round))
+                }
             }
         }
         .drawingGroup()
     }
 
-    private func normalizedPoints(in size: CGSize) -> [CGPoint] {
+    private func normalizedPoints(in size: CGSize, xInset: CGFloat) -> [CGPoint] {
         guard values.count > 1, size.width > 0, size.height > 0 else { return [] }
 
         let upper: Double
@@ -70,22 +103,62 @@ struct Sparkline: View {
             upper = max(values.max() ?? 1, 0.0001)
         }
 
-        let step = size.width / CGFloat(values.count - 1)
+        let left = xInset
+        let right = size.width - xInset
+        let step = (right - left) / CGFloat(values.count - 1)
         return values.enumerated().map { index, value in
             let ratio = max(0, min(1, value / upper))
-            return CGPoint(x: CGFloat(index) * step,
+            return CGPoint(x: left + CGFloat(index) * step,
                            y: size.height - CGFloat(ratio) * size.height)
         }
     }
 
     /// 折线下方的面积闭合路径: 折线 + 底边, 用于实心/渐变填充。
-    private func areaPath(in size: CGSize, points: [CGPoint]) -> Path {
+    private func areaPath(in size: CGSize, points: [CGPoint], xInset: CGFloat) -> Path {
         Path { path in
-            path.move(to: CGPoint(x: 0, y: size.height))
+            path.move(to: CGPoint(x: xInset, y: size.height))
             for point in points { path.addLine(to: point) }
-            path.addLine(to: CGPoint(x: size.width, y: size.height))
+            path.addLine(to: CGPoint(x: size.width - xInset, y: size.height))
             path.closeSubpath()
         }
+    }
+
+    /// 顶部「冖」形边框: 一条带圆角的横线 + 两条随首尾采样值变长的竖线。
+    private func topBorderPath(in size: CGSize, points: [CGPoint]) -> Path {
+        let inset = borderWidth / 2
+        let maxRadius = min((size.width - inset * 2) / 2, (size.height - inset * 2) / 2)
+        let radius = max(0, min(cornerRadius, maxRadius))
+        let topY = inset
+        let leftX = inset
+        let rightX = size.width - inset
+        // 竖线至少要到圆角结束的位置, 否则会钻到圆角里面去。
+        let minimumEnd = topY + radius
+
+        // 竖线末端 = 采样点 y - 间隙; y 越小越高。首尾点太靠顶部时收在圆角处。
+        let leftEnd = max(points[0].y - borderGap, minimumEnd)
+        let rightEnd = max(points[points.count - 1].y - borderGap, minimumEnd)
+
+        var path = Path()
+        path.move(to: CGPoint(x: leftX, y: leftEnd))
+
+        if radius > 0 {
+            // 左上圆角
+            path.addLine(to: CGPoint(x: leftX, y: topY + radius))
+            path.addQuadCurve(to: CGPoint(x: leftX + radius, y: topY),
+                              control: CGPoint(x: leftX, y: topY))
+            // 顶部横线
+            path.addLine(to: CGPoint(x: rightX - radius, y: topY))
+            // 右上圆角
+            path.addQuadCurve(to: CGPoint(x: rightX, y: topY + radius),
+                              control: CGPoint(x: rightX, y: topY))
+        } else {
+            path.addLine(to: CGPoint(x: leftX, y: topY))
+            path.addLine(to: CGPoint(x: rightX, y: topY))
+        }
+
+        // 右侧竖线, 停在最右采样点上方
+        path.addLine(to: CGPoint(x: rightX, y: rightEnd))
+        return path
     }
 }
 

@@ -96,6 +96,12 @@ struct MenuBarContentView: View {
     // 实心面积的轮廓更清楚。
     private let chartWindow = 45
 
+    // 【尺寸-2c】走势图的圆角 / 顶部「冖」形边框。
+    // 圆角 3 与之前那圈方形边框一致; 边框 0.5pt, 竖线末端离采样点留 2pt 缝。
+    private let chartCornerRadius: CGFloat = 3
+    private let chartBorderWidth: CGFloat = 0.5
+    private let chartBorderGap: CGFloat = 2
+
     private func display(_ item: BarItem) -> BarItemDisplay {
         displays[item] ?? BarItemDisplay()
     }
@@ -205,14 +211,19 @@ struct MenuBarContentView: View {
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
         } else {
-            // 走势图: 不加外框、底色和时间刻度, 直接画「实心面积图」——
-            // 曲线与下方填充同色、完全不透明, 合起来是一块干净的轮廓。
+            // 走势图: 实心面积图 + 顶部「冖」形边框。
+            // 左右竖线的末端跟着首/末采样点上下移动, 与采样点留 2pt 缝。
+            // 底部两个圆角由填充的圆角裁切负责, 顶部两个由边框的圆角负责。
             // 缩放基准见下方 sparklineMaximum(for:)。
             Sparkline(values: chartValues(for: item),
                       maxValue: sparklineMaximum(for: item),
                       color: .primary,
                       lineWidth: 1,
-                      showsSolidFill: true)
+                      showsSolidFill: true,
+                      cornerRadius: chartCornerRadius,
+                      showsTopBorder: true,
+                      borderWidth: chartBorderWidth,
+                      borderGap: chartBorderGap)
                 .frame(width: chartSize, height: chartSize)
         }
     }
