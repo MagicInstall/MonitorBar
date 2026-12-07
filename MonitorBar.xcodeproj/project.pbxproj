@@ -3,20 +3,16 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 77;
+	objectVersion = 70;
 	objects = {
-
-/* Begin PBXFileSystemSynchronizedRootGroup section */
-		1A0000000000000000000003 /* MonitorBar */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = MonitorBar;
-			sourceTree = "<group>";
-		};
-/* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFileReference section */
 		1A0000000000000000000005 /* MonitorBar.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MonitorBar.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		1A0000000000000000000003 /* MonitorBar */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = MonitorBar; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		1A0000000000000000000007 /* Frameworks */ = {
@@ -96,7 +92,6 @@
 			);
 			mainGroup = 1A0000000000000000000001;
 			minimizedProjectReferenceProxies = 1;
-			preferredProjectObjectVersion = 77;
 			productRefGroup = 1A0000000000000000000002 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -189,7 +184,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = MagicInstall.MonitorBar;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_OBJC_BRIDGING_HEADER = "MonitorBar/BridgingHeader.h";
+				SWIFT_OBJC_BRIDGING_HEADER = MonitorBar/BridgingHeader.h;
 				SWIFT_VERSION = 5.0;
 			};
 			name = Debug;
@@ -215,7 +210,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = MagicInstall.MonitorBar;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_OBJC_BRIDGING_HEADER = "MonitorBar/BridgingHeader.h";
+				SWIFT_OBJC_BRIDGING_HEADER = MonitorBar/BridgingHeader.h;
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
