@@ -25,12 +25,12 @@
 //  ┃        ↑             ↑              ↑                            ┃
 //  ┃     图标列宽      图表列宽        数值列宽(右对齐)                  ┃
 //  ┃                                                                  ┃
-//  ┃  两行数值块(网络/磁盘共用, 总宽 31 = 5 + 18 + 8):                    ┃
-//  ┃  ┌─────┬──────────────────┬────────┐                            ┃
-//  ┃  │ ↑  │            41.5  │ KB/s   │                             ┃
-//  ┃  │ ↓  │             2.0  │ MB/s   │                             ┃
-//  ┃  └─────┴──────────────────┴────────┘                            ┃
-//  ┃   箭头列 5     数字列 18(右对齐)     单位列 8(左对齐)                ┃
+//  ┃  两行数值块(网络/磁盘共用, 总宽 52 = 6 + 22 + 24):                    ┃
+//  ┃  ┌──────┬────────────────────┬──────────────────────────┐        ┃
+//  ┃  │  ↑   │            41.5    │ KB/s                     │        ┃
+//  ┃  │  ↓   │             2.0    │ MB/s                     │        ┃
+//  ┃  └──────┴────────────────────┴──────────────────────────┘        ┃
+//  ┃   箭头列 6     数字列 22(右对齐)      单位列 24(左对齐)             ┃
 //  ┃                                                                  ┃
 //  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 //
@@ -128,13 +128,13 @@ struct MenuBarContentView: View {
     /// 只有里面的文字重新排布; 放不下时由 minimumScaleFactor 缩小字号。
     ///
     /// - cpuPercent / memoryPercent: 22 → 放得下 `100%`
-    /// - networkSpeed / diskActivity: 31 → 两行块(5 + 18 + 8)
+    /// - networkSpeed / diskActivity: 52 → 两行块(6 + 22 + 24)
     /// - cpuTemperature / gpuTemperature: 20 → 放得下 `100°`
     /// - fanSpeed: 25 → 放得下 `7199`
     private func valueWidth(for item: BarItem) -> CGFloat {
         switch item {
         case .cpuPercent, .memoryPercent: return 22
-        case .networkSpeed, .diskActivity: return 31
+        case .networkSpeed, .diskActivity: return 52
         case .cpuTemperature, .gpuTemperature: return 20
         case .fanSpeed: return 25
         }
@@ -235,9 +235,9 @@ struct MenuBarContentView: View {
     ///
     /// 三列结构, 每列都是固定宽度:
     ///
-    ///      ↑     41.5   KB/s
-    ///      ↓      2.0   MB/s
-    ///      └5┘   └18─┘  └─8┘
+    ///      ↑      41.5    KB/s
+    ///      ↓       2.0    MB/s
+    ///      └6─┘   └─22─┘  └──24──┘
     ///       箭头     数字     单位
     ///
     /// 【对齐-2】
@@ -251,26 +251,26 @@ struct MenuBarContentView: View {
         let downValue = MenuBarNumber.speed(down)
 
         return HStack(alignment: .center, spacing: 0) {
-            // 【尺寸-4a】箭头列, 宽 5pt。
+            // 【尺寸-4a】箭头列, 宽 6pt。
             VStack(spacing: lineSpacing) {
                 Text("↑")
                 Text("↓")
             }
-            .frame(width: 5)
+            .frame(width: 6)
 
-            // 【尺寸-4b】数字列, 宽 18pt, 右对齐。
+            // 【尺寸-4b】数字列, 宽 22pt, 右对齐(放得下 `99.9`)。
             VStack(alignment: .trailing, spacing: lineSpacing) {
                 Text(upValue.number)
                 Text(downValue.number)
             }
-            .frame(width: 18, alignment: .trailing)
+            .frame(width: 22, alignment: .trailing)
 
-            // 【尺寸-4c】单位列, 宽 8pt, 左对齐。
+            // 【尺寸-4c】单位列, 宽 24pt, 左对齐(放得下 `KB/s`/`MB/s`/`B/s`)。
             VStack(alignment: .leading, spacing: lineSpacing) {
                 Text(upValue.unit)
                 Text(downValue.unit)
             }
-            .frame(width: 8, alignment: .leading)
+            .frame(width: 24, alignment: .leading)
         }
         // 两行字比单行数值小一点(10.5 vs 11), 这样两行叠起来才能塞进 22pt。
         .font(.custom("SFCompactText-Regular", size: 10.5))
@@ -334,12 +334,10 @@ enum MenuBarNumber {
     /// 速率拆成「数字 + 单位」两部分。
     ///
     /// 数字固定为 `xy.z`(最多 4 个字符): 小于 10 时省略十位的 0(0.0、4.6),
-    /// 档位不合适时靠单位变化表示量级(42.0K、0.7M)。
-    ///
-    /// 单位只用 1 个字符(B/K/M/G/T), 因为菜单栏里单位列只有 8pt 宽;
-    /// 面板/弹窗里的完整写法(`KB/s`)由 Format 那套负责。
+    /// 档位不合适时靠单位变化表示量级(42.0KB/s、0.7MB/s)。
+    /// 返回值会被 twoLineValues 拆到"数字列"和"单位列"两个固定宽度的列里。
     static func speed(_ value: Double) -> (number: String, unit: String) {
-        let units = ["B", "K", "M", "G", "T"]
+        let units = ["B/s", "KB/s", "MB/s", "GB/s", "TB/s"]
         var number = (value.isFinite && value > 0) ? value : 0
         var index = 0
 
