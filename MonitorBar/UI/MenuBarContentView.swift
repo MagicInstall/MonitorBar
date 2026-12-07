@@ -334,11 +334,13 @@ enum MenuBarNumber {
     /// 数字**最多 3 个字符**, 单位负责换档:
     ///   - 小于 10: 保留 1 位小数, 形如 `0.0` / `9.9`(正好 3 个字符);
     ///   - 10 及以上: 不显示小数, 形如 `42` / `150`(2~3 个字符);
-    ///   - 超过 3 个字符(如 `1000`)就升一级单位, 重新格式化(`1.0KB/s`)。
-    /// 这样数字列的宽度可以压到"3 位数"的宽度, 且数值变化时宽度不会溢出。
+    ///   - 超过 3 个字符(如 `1000`)就升一级单位, 重新格式化(`1.0MB/s`)。
+    ///
+    /// 最小单位是 KB/s(不出现 B/s): 字节数先除以 1000 再格式化,
+    /// 所以 480 B/s 显示 `0.5KB/s`, 而低于约 50 B/s 会显示 `0.0KB/s`。
     static func speed(_ value: Double) -> (number: String, unit: String) {
-        let units = ["B/s", "KB/s", "MB/s", "GB/s", "TB/s"]
-        var number = (value.isFinite && value > 0) ? value : 0
+        let units = ["KB/s", "MB/s", "GB/s", "TB/s"]
+        var number = max(0, value.isFinite ? value : 0) / 1000
         var index = 0
 
         while index < units.count - 1 {
