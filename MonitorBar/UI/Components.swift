@@ -49,21 +49,17 @@ struct Sparkline: View {
 
     var body: some View {
         GeometryReader { geometry in
-            // 有「冖」边框时, 采样点整体左右各缩进一个线宽:
-            // 边框竖线贴在采样区外侧(竖线右缘正好碰到采样区左缘),
-            // 这样即使紧挨着首采样的第二个值高很多, 填充也不会爬到
-            // 竖线旁边把缝隙盖住。
-            let plotInset = showsTopBorder ? borderWidth : 0
-            let points = normalizedPoints(in: geometry.size, xInset: plotInset)
+            // 曲线/填充与「冖」形边框同宽, 都占到图表的最左/最右边缘。
+            let points = normalizedPoints(in: geometry.size)
 
             ZStack {
                 // 填充 + 折线裁成圆角; 底部的两个圆角就来自这里。
                 Group {
                     if showsSolidFill, points.count > 1 {
-                        areaPath(in: geometry.size, points: points, xInset: plotInset)
+                        areaPath(in: geometry.size, points: points)
                             .fill(color)
                     } else if showsFill, points.count > 1 {
-                        areaPath(in: geometry.size, points: points, xInset: plotInset)
+                        areaPath(in: geometry.size, points: points)
                             .fill(
                                 LinearGradient(colors: [color.opacity(0.35), color.opacity(0.02)],
                                                startPoint: .top,
@@ -93,7 +89,7 @@ struct Sparkline: View {
         .drawingGroup()
     }
 
-    private func normalizedPoints(in size: CGSize, xInset: CGFloat) -> [CGPoint] {
+    private func normalizedPoints(in size: CGSize) -> [CGPoint] {
         guard values.count > 1, size.width > 0, size.height > 0 else { return [] }
 
         let upper: Double
@@ -103,22 +99,20 @@ struct Sparkline: View {
             upper = max(values.max() ?? 1, 0.0001)
         }
 
-        let left = xInset
-        let right = size.width - xInset
-        let step = (right - left) / CGFloat(values.count - 1)
+        let step = size.width / CGFloat(values.count - 1)
         return values.enumerated().map { index, value in
             let ratio = max(0, min(1, value / upper))
-            return CGPoint(x: left + CGFloat(index) * step,
+            return CGPoint(x: CGFloat(index) * step,
                            y: size.height - CGFloat(ratio) * size.height)
         }
     }
 
     /// 折线下方的面积闭合路径: 折线 + 底边, 用于实心/渐变填充。
-    private func areaPath(in size: CGSize, points: [CGPoint], xInset: CGFloat) -> Path {
+    private func areaPath(in size: CGSize, points: [CGPoint]) -> Path {
         Path { path in
-            path.move(to: CGPoint(x: xInset, y: size.height))
+            path.move(to: CGPoint(x: 0, y: size.height))
             for point in points { path.addLine(to: point) }
-            path.addLine(to: CGPoint(x: size.width - xInset, y: size.height))
+            path.addLine(to: CGPoint(x: size.width, y: size.height))
             path.closeSubpath()
         }
     }
