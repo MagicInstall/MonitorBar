@@ -68,8 +68,8 @@ struct MenuBarContentView: View {
 
     // 【尺寸-2b】菜单栏走势图只取最近多少个采样点。
     // History 里存的是面板要用的长窗口, 而菜单栏区域很小, 画全部会挤成一团;
-    // 只取尾部若干个点, 实心面积的轮廓更清楚。
-    private let chartWindow = 45
+    // 20 个采样点在 20pt 宽里正好每个柱子占 1pt, 阶梯轮廓清楚。
+    private let chartWindow = 20
 
     // 【尺寸-2c】走势图的圆角、顶部「冖」形边框的粗细, 以及竖线末端与采样点之间的缝隙。
     private let chartCornerRadius: CGFloat = 3
@@ -174,15 +174,16 @@ struct MenuBarContentView: View {
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
         } else {
-            // 走势图: 实心面积图 + 顶部「冖」形边框。
+            // 走势图: 柱状阶梯 + 顶部「冖」形边框。
+            // 每根柱子占满一个采样槽, 相邻柱子的高度差形成竖直台阶, 不用斜线连接。
             // 两端竖线的末端跟着首/末采样点上下移动, 与采样点之间留一点缝隙;
-            // 底部圆角由填充裁切负责, 顶部圆角由边框负责。
+            // 底部圆角由柱体的圆角裁切负责, 顶部圆角由边框负责。
             // 纵向缩放基准见 sparklineMaximum(for:)。
             Sparkline(values: chartValues(for: item),
                       maxValue: sparklineMaximum(for: item),
                       color: .primary,
                       lineWidth: 1,
-                      showsSolidFill: true,
+                      showsBars: true,
                       cornerRadius: chartCornerRadius,
                       showsTopBorder: true,
                       borderWidth: chartBorderWidth,
