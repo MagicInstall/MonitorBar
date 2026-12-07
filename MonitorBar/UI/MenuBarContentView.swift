@@ -25,12 +25,12 @@
 //  ┃        ↑             ↑              ↑                            ┃
 //  ┃     图标列宽      图表列宽        数值列宽(右对齐)                  ┃
 //  ┃                                                                  ┃
-//  ┃  两行数值块(网络/磁盘共用, 总宽 48 = 6 + 22 + 20):                    ┃
-//  ┃  ┌──────┬────────────────────┬───────────────┐                  ┃
-//  ┃  │  ↑   │            41.5    │ KB/s          │                  ┃
-//  ┃  │  ↓   │             2.0    │ MB/s          │                  ┃
-//  ┃  └──────┴────────────────────┴───────────────┘                  ┃
-//  ┃   箭头列 6     数字列 22(右对齐)      单位列 20(左对齐)            ┃
+//  ┃  两行数值块(网络/磁盘共用, 总宽 44 = 6 + 18 + 20):                    ┃
+//  ┃  ┌──────┬──────────────────┬───────────────┐                    ┃
+//  ┃  │  ↑   │              45  │ KB/s          │                    ┃
+//  ┃  │  ↓   │             2.0  │ MB/s          │                    ┃
+//  ┃  └──────┴──────────────────┴───────────────┘                    ┃
+//  ┃   箭头列 6     数字列 18(右对齐)      单位列 20(左对齐)            ┃
 //  ┃                                                                  ┃
 //  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 //
@@ -126,13 +126,13 @@ struct MenuBarContentView: View {
     /// 只有里面的文字重新排布; 放不下时由 minimumScaleFactor 缩小字号。
     ///
     /// - cpuPercent / memoryPercent: 22 → 放得下 `100%`
-    /// - networkSpeed / diskActivity: 48 → 两行块(6 + 22 + 20)
+    /// - networkSpeed / diskActivity: 44 → 两行块(6 + 18 + 20)
     /// - cpuTemperature / gpuTemperature: 20 → 放得下 `100°`
     /// - fanSpeed: 25 → 放得下 `7199`
     private func valueWidth(for item: BarItem) -> CGFloat {
         switch item {
         case .cpuPercent, .memoryPercent: return 22
-        case .networkSpeed, .diskActivity: return 48
+        case .networkSpeed, .diskActivity: return 44
         case .cpuTemperature, .gpuTemperature: return 20
         case .fanSpeed: return 25
         }
@@ -233,9 +233,9 @@ struct MenuBarContentView: View {
     ///
     /// 三列结构, 每列都是固定宽度:
     ///
-    ///      ↑      41.5    KB/s
-    ///      ↓       2.0    MB/s
-    ///      └6─┘   └─22─┘  └─20─┘
+    ///      ↑       45    KB/s
+    ///      ↓      2.0    MB/s
+    ///      └6─┘   └─18─┘  └─20─┘
     ///       箭头     数字     单位
     ///
     /// 【对齐-2】
@@ -256,12 +256,12 @@ struct MenuBarContentView: View {
             }
             .frame(width: 6)
 
-            // 【尺寸-4b】数字列, 宽 22pt, 右对齐(放得下 `99.9`)。
+            // 【尺寸-4b】数字列, 宽 18pt, 右对齐(刚好放下 3 位数, 如 `150`)。
             VStack(alignment: .trailing, spacing: lineSpacing) {
                 Text(upValue.number)
                 Text(downValue.number)
             }
-            .frame(width: 22, alignment: .trailing)
+            .frame(width: 18, alignment: .trailing)
 
             // 【尺寸-4c】单位列, 宽 20pt, 左对齐。
             VStack(alignment: .leading, spacing: lineSpacing) {
@@ -331,21 +331,32 @@ enum MenuBarNumber {
 
     /// 速率拆成「数字 + 单位」两部分。
     ///
-    /// 数字固定为 `xy.z`(最多 4 个字符): 小于 10 时省略十位的 0(0.0、4.6),
-    /// 档位不合适时靠单位变化表示量级(42.0KB/s、0.7MB/s)。
-    /// 返回值会被 twoLineValues 拆到"数字列"和"单位列"两个固定宽度的列里。
+    /// 数字**最多 3 个字符**, 单位负责换档:
+    ///   - 小于 10: 保留 1 位小数, 形如 `0.0` / `9.9`(正好 3 个字符);
+    ///   - 10 及以上: 不显示小数, 形如 `42` / `150`(2~3 个字符);
+    ///   - 超过 3 个字符(如 `1000`)就升一级单位, 重新格式化(`1.0KB/s`)。
+    /// 这样数字列的宽度可以压到"3 位数"的宽度, 且数值变化时宽度不会溢出。
     static func speed(_ value: Double) -> (number: String, unit: String) {
         let units = ["B/s", "KB/s", "MB/s", "GB/s", "TB/s"]
         var number = (value.isFinite && value > 0) ? value : 0
         var index = 0
 
         while index < units.count - 1 {
-            let text = String(format: "%.1f", number)
-            if text.count <= 4 { break }
+            if format(number).count <= 3 { break }
             number /= 1000
             index += 1
         }
-        return (String(format: "%.1f", number), units[index])
+        return (format(number), units[index])
+    }
+
+    /// 3 字符规则的具体格式:
+    /// `< 9.95` 用 1 位小数(`0.0`…`9.9`), 否则取整(`10`、`42`、`150`)。
+    /// 用 9.95 而不是 10 做分界, 是因为 `9.96` 四舍五入后会变成 4 个字符的 `10.0`。
+    private static func format(_ value: Double) -> String {
+        if value >= 9.95 {
+            return String(format: "%.0f", value)
+        }
+        return String(format: "%.1f", value)
     }
 
     /// 字节数: 635K、1.2M —— 不带空格。
