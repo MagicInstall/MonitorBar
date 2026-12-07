@@ -26,6 +26,12 @@ struct Sparkline: View {
     var lineWidth: CGFloat = 1.4
     var showsFill: Bool = false
 
+    /// 曲线下方的「实心」填充不透明度(nil = 不填充)。
+    ///
+    /// 与 `showsFill` 的渐变填充二选一: 菜单栏用纯色实心, 面板大图继续用渐变。
+    /// 填充画在时间刻度下面、折线上面, 所以刻度不会被填色盖住。
+    var solidFillOpacity: Double? = nil
+
     /// 时间刻度: 每隔 `tickInterval` 个采样画一条竖线。
     ///
     /// 竖线的位置锚定在「全局采样序号」`newestIndex` 上, 而不是 `values` 的
@@ -40,18 +46,16 @@ struct Sparkline: View {
             let points = normalizedPoints(in: geometry.size)
 
             ZStack {
-                if showsFill, points.count > 1 {
-                    Path { path in
-                        path.move(to: CGPoint(x: 0, y: geometry.size.height))
-                        for point in points { path.addLine(to: point) }
-                        path.addLine(to: CGPoint(x: geometry.size.width, y: geometry.size.height))
-                        path.closeSubpath()
-                    }
-                    .fill(
-                        LinearGradient(colors: [color.opacity(0.35), color.opacity(0.02)],
-                                       startPoint: .top,
-                                       endPoint: .bottom)
-                    )
+                if let solidFillOpacity, points.count > 1 {
+                    areaPath(in: geometry.size, points: points)
+                        .fill(color.opacity(solidFillOpacity))
+                } else if showsFill, points.count > 1 {
+                    areaPath(in: geometry.size, points: points)
+                        .fill(
+                            LinearGradient(colors: [color.opacity(0.35), color.opacity(0.02)],
+                                           startPoint: .top,
+                                           endPoint: .bottom)
+                        )
                 }
 
                 if tickInterval > 0, points.count > 1 {
@@ -86,6 +90,16 @@ struct Sparkline: View {
             let ratio = max(0, min(1, value / upper))
             return CGPoint(x: CGFloat(index) * step,
                            y: size.height - CGFloat(ratio) * size.height)
+        }
+    }
+
+    /// 折线下方的面积闭合路径: 折线 + 底边, 用于实心/渐变填充。
+    private func areaPath(in size: CGSize, points: [CGPoint]) -> Path {
+        Path { path in
+            path.move(to: CGPoint(x: 0, y: size.height))
+            for point in points { path.addLine(to: point) }
+            path.addLine(to: CGPoint(x: size.width, y: size.height))
+            path.closeSubpath()
         }
     }
 
