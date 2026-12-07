@@ -26,29 +26,20 @@ struct Sparkline: View {
     var lineWidth: CGFloat = 1.4
     var showsFill: Bool = false
 
-    /// 曲线下方的「实心」填充不透明度(nil = 不填充)。
+    /// 曲线下方是否用「和曲线相同的颜色」填满。
     ///
-    /// 与 `showsFill` 的渐变填充二选一: 菜单栏用纯色实心, 面板大图继续用渐变。
-    /// 填充画在时间刻度下面、折线上面, 所以刻度不会被填色盖住。
-    var solidFillOpacity: Double? = nil
-
-    /// 时间刻度: 每隔 `tickInterval` 个采样画一条竖线。
-    ///
-    /// 竖线的位置锚定在「全局采样序号」`newestIndex` 上, 而不是 `values` 的
-    /// 数组下标。这样每追加一个采样, 所有竖线都会真的向左移动一格:
-    /// 即使数据是一条完全水平的直线(左右平移后像素一模一样), 也能从
-    /// 刻度的移动看出时间在前进。
-    var newestIndex: Int = -1
-    var tickInterval: Int = 0
+    /// 填充不透明, 与折线同色, 合起来就是一个实心面积图(菜单栏用)。
+    /// 与 `showsFill` 的渐变填充二选一; 同时打开时以实心填充为准。
+    var showsSolidFill: Bool = false
 
     var body: some View {
         GeometryReader { geometry in
             let points = normalizedPoints(in: geometry.size)
 
             ZStack {
-                if let solidFillOpacity, points.count > 1 {
+                if showsSolidFill, points.count > 1 {
                     areaPath(in: geometry.size, points: points)
-                        .fill(color.opacity(solidFillOpacity))
+                        .fill(color)
                 } else if showsFill, points.count > 1 {
                     areaPath(in: geometry.size, points: points)
                         .fill(
@@ -56,12 +47,6 @@ struct Sparkline: View {
                                            startPoint: .top,
                                            endPoint: .bottom)
                         )
-                }
-
-                if tickInterval > 0, points.count > 1 {
-                    tickGrid(in: geometry.size)
-                        .stroke(color.opacity(0.30),
-                                style: StrokeStyle(lineWidth: 0.5, lineCap: .butt))
                 }
 
                 Path { path in
@@ -101,28 +86,6 @@ struct Sparkline: View {
             path.addLine(to: CGPoint(x: size.width, y: size.height))
             path.closeSubpath()
         }
-    }
-
-    /// 时间刻度线: 每隔 `tickInterval` 个真实采样画一根竖线。
-    ///
-    /// 关键是用「全局采样序号」判断, 而不是当前数组下标:
-    /// 对每个下标 index, 它在时间轴上的绝对序号是
-    ///   newestIndex - (values.count - 1 - index)
-    /// 只有绝对序号能被 tickInterval 整除时才画。窗口左移一格后,
-    /// 同一根刻度的 x 坐标就少了一格 —— 刻度跟着时间往左走。
-    private func tickGrid(in size: CGSize) -> Path {
-        var path = Path()
-        guard tickInterval > 0, newestIndex >= 0, values.count > 1 else { return path }
-
-        let step = size.width / CGFloat(values.count - 1)
-        for index in values.indices {
-            let absoluteIndex = newestIndex - (values.count - 1 - index)
-            guard absoluteIndex >= 0, absoluteIndex % tickInterval == 0 else { continue }
-            let x = CGFloat(index) * step
-            path.move(to: CGPoint(x: x, y: 0))
-            path.addLine(to: CGPoint(x: x, y: size.height))
-        }
-        return path
     }
 }
 
