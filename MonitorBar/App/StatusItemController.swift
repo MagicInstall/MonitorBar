@@ -112,6 +112,18 @@ final class StatusItemController: NSObject {
             .fanSpeed: monitor.fanHistory.values,
         ]
 
+        // 每项最新采样的「全局序号」, 交给走势图画会移动的时间刻度。
+        // totalAppended 是只增不减的累计采样数, 减 1 就是末尾采样的绝对序号。
+        let historyAnchors: [BarItem: Int] = [
+            .cpuPercent: monitor.cpuHistory.totalAppended - 1,
+            .memoryPercent: monitor.memoryHistory.totalAppended - 1,
+            .networkSpeed: monitor.downloadHistory.totalAppended - 1,
+            .diskActivity: monitor.diskWriteHistory.totalAppended - 1,
+            .cpuTemperature: monitor.cpuTemperatureHistory.totalAppended - 1,
+            .gpuTemperature: monitor.gpuTemperatureHistory.totalAppended - 1,
+            .fanSpeed: monitor.fanHistory.totalAppended - 1,
+        ]
+
         var displayMap: [BarItem: BarItemDisplay] = [:]
         for item in BarItem.allCases {
             displayMap[item] = settings.display(for: item)
@@ -120,6 +132,7 @@ final class StatusItemController: NSObject {
         let content = MenuBarContentView(items: items,
                                          snapshot: monitor.snapshot,
                                          histories: histories,
+                                         historyAnchors: historyAnchors,
                                          displays: displayMap,
                                          colorScheme: menuBarColorScheme())
 

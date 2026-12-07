@@ -184,6 +184,14 @@ struct Snapshot: Equatable {
 /// 固定容量的环形历史, 最新的值在末尾。
 struct History: Equatable {
     private(set) var values: [Double] = []
+
+    /// 从创建到现在一共追加过多少个采样(只增不减)。
+    ///
+    /// 走势图需要它来画「时间刻度」: 刻度必须锚定在全局采样序号上,
+    /// 这样窗口每前进一个采样, 刻度才会真的向左移动一格。
+    /// 只用 `values` 的下标是画不出移动的 —— 下标永远从 0 开始。
+    private(set) var totalAppended: Int = 0
+
     let capacity: Int
 
     init(capacity: Int = 60) {
@@ -192,6 +200,7 @@ struct History: Equatable {
 
     mutating func append(_ value: Double) {
         values.append(value)
+        totalAppended += 1
         if values.count > capacity {
             values.removeFirst(values.count - capacity)
         }
