@@ -25,12 +25,11 @@
 //  ┃        ↑             ↑              ↑                            ┃
 //  ┃     图标列宽      图表列宽        数值列宽(右对齐)                  ┃
 //  ┃                                                                  ┃
-//  ┃  两行数值块(网络/磁盘共用, 总宽 44 = 6 + 18 + 20):                    ┃
-//  ┃  ┌──────┬──────────────────┬───────────────┐                    ┃
-//  ┃  │  ↑   │              45  │ KB/s          │                    ┃
-//  ┃  │  ↓   │             2.0  │ MB/s          │                    ┃
-//  ┃  └──────┴──────────────────┴───────────────┘                    ┃
-//  ┃   箭头列 6     数字列 18(右对齐)      单位列 20(左对齐)            ┃
+//  ┃  两行数值块(网络/磁盘共用, 槽位宽 40, 整串右对齐):                    ┃
+//  ┃  ┌──────────────────────────────────────────┐                    ┃
+//  ┃  │                              ↑45KB/s     │                    ┃
+//  ┃  │                             ↓2.0MB/s     │                    ┃
+//  ┃  └──────────────────────────────────────────┘                    ┃
 //  ┃                                                                  ┃
 //  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 //
@@ -38,7 +37,7 @@
 //    【间距-1】指标之间的间距      【间距-2】图片左右留白
 //    【间距-3】单项内部间距        【间距-4】两行之间的行距
 //    【尺寸-1】图标列宽            【尺寸-2】图表边长
-//    【尺寸-3】数值列宽            【尺寸-4】两行块的三列宽度
+//    【尺寸-3】数值列宽            【尺寸-4】两行块的槽位宽度(整串右对齐)
 //    【对齐-1】数值在槽位内右对齐  【对齐-2】两行块的三列对齐方式
 //
 
@@ -126,13 +125,13 @@ struct MenuBarContentView: View {
     /// 只有里面的文字重新排布; 放不下时由 minimumScaleFactor 缩小字号。
     ///
     /// - cpuPercent / memoryPercent: 22 → 放得下 `100%`
-    /// - networkSpeed / diskActivity: 44 → 两行块(6 + 18 + 20)
+    /// - networkSpeed / diskActivity: 40 → 两行块整串右对齐(不再拆列)
     /// - cpuTemperature / gpuTemperature: 20 → 放得下 `100°`
     /// - fanSpeed: 25 → 放得下 `7199`
     private func valueWidth(for item: BarItem) -> CGFloat {
         switch item {
         case .cpuPercent, .memoryPercent: return 22
-        case .networkSpeed, .diskActivity: return 44
+        case .networkSpeed, .diskActivity: return 40
         case .cpuTemperature, .gpuTemperature: return 20
         case .fanSpeed: return 25
         }
@@ -231,50 +230,30 @@ struct MenuBarContentView: View {
 
     /// 两行数值块(网络 / 磁盘共用)。
     ///
-    /// 三列结构, 每列都是固定宽度:
+    /// 不再是「箭头列 | 数字列 | 单位列」三列, 而是每行一整串文字:
     ///
-    ///      ↑       45    KB/s
-    ///      ↓      2.0    MB/s
-    ///      └6─┘   └─18─┘  └─20─┘
-    ///       箭头     数字     单位
+    ///      ↑65KB/s
+    ///      ↓4.6MB/s
     ///
-    /// 【对齐-2】
-    /// - 箭头列: 上下两个箭头左对齐, 扫读时位置固定;
-    /// - 数字列: 右对齐 → 两行数字的右边缘齐平(3 字符 `2.0` 与 4 字符 `41.5` 都贴右边);
-    /// - 单位列: 左对齐 → `KB/s`、`MB/s` 的左边缘齐平。
+    /// 【对齐-2】整串右对齐: 两行的右边缘永远对齐;
+    /// 箭头紧贴数字(不再有列的固定留白), 数字最多 3 字符(规则见 MenuBarNumber.speed)。
     ///
-    /// 列间距为 0: 三列之间的视觉距离完全由各列的 frame 宽度决定, 便于精确控制。
+    /// 宽度由调用方的槽位(valueWidth = 40)决定; 最长串(`↑999MB/s`)放不下时
+    /// 会等比缩小到 75% 以内, 而不会把状态栏撑宽。
     private func twoLineValues(up: Double, down: Double) -> some View {
         let upValue = MenuBarNumber.speed(up)
         let downValue = MenuBarNumber.speed(down)
 
-        return HStack(alignment: .center, spacing: 0) {
-            // 【尺寸-4a】箭头列, 宽 6pt。
-            VStack(spacing: lineSpacing) {
-                Text("↑")
-                Text("↓")
-            }
-            .frame(width: 6)
-
-            // 【尺寸-4b】数字列, 宽 18pt, 右对齐(刚好放下 3 位数, 如 `150`)。
-            VStack(alignment: .trailing, spacing: lineSpacing) {
-                Text(upValue.number)
-                Text(downValue.number)
-            }
-            .frame(width: 18, alignment: .trailing)
-
-            // 【尺寸-4c】单位列, 宽 20pt, 左对齐。
-            VStack(alignment: .leading, spacing: lineSpacing) {
-                Text(upValue.unit)
-                Text(downValue.unit)
-            }
-            .frame(width: 20, alignment: .leading)
+        return VStack(alignment: .trailing, spacing: lineSpacing) {
+            Text("↑" + upValue.number + upValue.unit)
+            Text("↓" + downValue.number + downValue.unit)
         }
         // 两行字比单行数值小一点(10.5 vs 11), 这样两行叠起来才能塞进 22pt。
         .font(.custom("SFCompactText-Regular", size: 10.5))
         .lineLimit(1)
-        // 最长串(如 `↓99.9MB/s`)放不下时最多缩到 75%。
         .minimumScaleFactor(0.75)
+        // 在固定宽度的槽位里靠右排列, 保证两行右边缘对齐。
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     // MARK: - 数值格式
