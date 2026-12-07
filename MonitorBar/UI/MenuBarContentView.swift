@@ -25,12 +25,12 @@
 //  ┃        ↑             ↑              ↑                            ┃
 //  ┃     图标列宽      图表列宽        数值列宽(右对齐)                  ┃
 //  ┃                                                                  ┃
-//  ┃  两行数值块(网络/磁盘共用, 总宽 43 = 6 + 22 + 15):                    ┃
+//  ┃  两行数值块(网络/磁盘共用, 总宽 48 = 6 + 22 + 20):                    ┃
 //  ┃  ┌──────┬────────────────────┬───────────────┐                  ┃
 //  ┃  │  ↑   │            41.5    │ KB/s          │                  ┃
 //  ┃  │  ↓   │             2.0    │ MB/s          │                  ┃
 //  ┃  └──────┴────────────────────┴───────────────┘                  ┃
-//  ┃   箭头列 6     数字列 22(右对齐)      单位列 15(左对齐)            ┃
+//  ┃   箭头列 6     数字列 22(右对齐)      单位列 20(左对齐)            ┃
 //  ┃                                                                  ┃
 //  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 //
@@ -72,8 +72,6 @@ struct MenuBarContentView: View {
         // 单行数值另有 11pt 字号, 两行数值另有 10.5pt 字号(见下文)。
         .font(.custom("SFCompactText-Medium", size: 10.5))
         .foregroundStyle(.primary)
-        // 【间距-2】整张图片最左/最右的留白。影响图片总宽, 也影响状态项与相邻菜单项的视觉距离。
-        .padding(.horizontal, 3)
         // 图片总高度, 与上面的槽位高度保持一致。
         .frame(height: 22)
         // 菜单栏是浅色还是深色由壁纸决定, 这里把颜色方案注入进去,
@@ -128,13 +126,13 @@ struct MenuBarContentView: View {
     /// 只有里面的文字重新排布; 放不下时由 minimumScaleFactor 缩小字号。
     ///
     /// - cpuPercent / memoryPercent: 22 → 放得下 `100%`
-    /// - networkSpeed / diskActivity: 43 → 两行块(6 + 22 + 15)
+    /// - networkSpeed / diskActivity: 48 → 两行块(6 + 22 + 20)
     /// - cpuTemperature / gpuTemperature: 20 → 放得下 `100°`
     /// - fanSpeed: 25 → 放得下 `7199`
     private func valueWidth(for item: BarItem) -> CGFloat {
         switch item {
         case .cpuPercent, .memoryPercent: return 22
-        case .networkSpeed, .diskActivity: return 43
+        case .networkSpeed, .diskActivity: return 48
         case .cpuTemperature, .gpuTemperature: return 20
         case .fanSpeed: return 25
         }
@@ -237,7 +235,7 @@ struct MenuBarContentView: View {
     ///
     ///      ↑      41.5    KB/s
     ///      ↓       2.0    MB/s
-    ///      └6─┘   └─22─┘  └─15─┘
+    ///      └6─┘   └─22─┘  └─20─┘
     ///       箭头     数字     单位
     ///
     /// 【对齐-2】
@@ -265,12 +263,12 @@ struct MenuBarContentView: View {
             }
             .frame(width: 22, alignment: .trailing)
 
-            // 【尺寸-4c】单位列, 宽 15pt, 左对齐。
+            // 【尺寸-4c】单位列, 宽 20pt, 左对齐。
             VStack(alignment: .leading, spacing: lineSpacing) {
                 Text(upValue.unit)
                 Text(downValue.unit)
             }
-            .frame(width: 15, alignment: .leading)
+            .frame(width: 20, alignment: .leading)
         }
         // 两行字比单行数值小一点(10.5 vs 11), 这样两行叠起来才能塞进 22pt。
         .font(.custom("SFCompactText-Regular", size: 10.5))
