@@ -617,24 +617,19 @@ struct SensorSettingsView: View {
 
 struct AboutView: View {
 
-    private var version: String {
-        let info = Bundle.main.infoDictionary
-        let short = info?["CFBundleShortVersionString"] as? String ?? "1.0"
-        let build = info?["CFBundleVersion"] as? String ?? "1"
-        return "\(short) (\(build))"
-    }
+    @EnvironmentObject private var updater: UpdateChecker
 
     var body: some View {
         VStack(spacing: 8) {
             Image(systemName: "gauge.with.dots.needle.67percent")
                 .font(.system(size: 40, weight: .light))
                 .foregroundStyle(.tint)
-                .padding(.top, 28)
+                .padding(.top, 26)
 
             Text("MonitorBar")
                 .font(.system(size: 17, weight: .semibold))
 
-            Text("版本 \(version)")
+            Text("版本 \(AppVersion.display)")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
 
@@ -643,13 +638,153 @@ struct AboutView: View {
                 .foregroundStyle(.secondary)
                 .padding(.top, 2)
 
-            Spacer()
+            Spacer(minLength: 6)
+
+            updateRow
 
             Text("Copyright © 2016–2026 Magic Install. All rights reserved.")
                 .font(.system(size: 9.5))
                 .foregroundStyle(.tertiary)
+                .padding(.top, 14)
                 .padding(.bottom, 16)
         }
-        .frame(width: 380, height: 220)
+        .frame(width: 380, height: 272)
+    }
+
+    // MARK: 底部: 检查更新
+
+    /// 状态文字在左、操作按钮在右; 只让状态文字换行, 按钮位置始终稳定。
+    private var updateRow: some View {
+        VStack(spacing: 10) {
+            Divider()
+                .padding(.horizontal, 30)
+
+            HStack(spacing: 8) {
+                statusLabel
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Spacer(minLength: 8)
+
+                actionButton
+            }
+            .padding(.horizontal, 30)
+        }
+        .animation(.easeInOut(duration: 0.18), value: updater.phase)
+    }
+
+    @ViewBuilder
+    private var statusLabel: some View {
+        switch updater.phase {
+        case .idle:
+            Text("从 GitHub Releases 获取最新版本")
+
+        case .checking:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text("正在检查…")
+            }
+
+        case .upToDate:
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                Text("已是最新版本")
+            }
+
+        case .available(let release):
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .foregroundStyle(.tint)
+                Text(UpdateInstaller.canReplaceCurrentApp
+                     ? "新版本 \(release.version)"
+                     : "新版本 \(release.version) · 需手动安装")
+            }
+
+        case .downloading:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text("正在下载…")
+            }
+
+        case .readyToInstall:
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                Text("已就绪, 重启后完成安装")
+            }
+
+        case .installing:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text("正在重启…")
+            }
+
+        case .downloaded:
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                Text("安装包已打开")
+            }
+
+        case .failed(let message):
+            HStack(spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                Text(message)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var actionButton: some View {
+        switch updater.phase {
+        case .checking:
+            Button("检查中") {}
+                .controlSize(.small)
+                .disabled(true)
+
+        case .downloading:
+            Button("下载中") {}
+                .controlSize(.small)
+                .disabled(true)
+
+        case .available(let release):
+            HStack(spacing: 6) {
+                Button("说明") { updater.openReleasePage(release) }
+                    .controlSize(.small)
+                Button("下载更新") { Task { await updater.download(release) } }
+                    .controlSize(.small)
+                    .buttonStyle(.borderedProminent)
+            }
+
+        case .readyToInstall:
+            HStack(spacing: 6) {
+                Button("稍后") { updater.dismissReadyUpdate() }
+                    .controlSize(.small)
+                Button("重启并安装") { updater.installNow() }
+                    .controlSize(.small)
+                    .buttonStyle(.borderedProminent)
+            }
+
+        case .installing:
+            Button("重启中") {}
+                .controlSize(.small)
+                .disabled(true)
+
+        case .failed:
+            Button("重试") { Task { await updater.check() } }
+                .controlSize(.small)
+
+        case .downloaded:
+            Button("重新检查") { Task { await updater.check() } }
+                .controlSize(.small)
+
+        default:
+            Button("检查更新") { Task { await updater.check() } }
+                .controlSize(.small)
+        }
     }
 }

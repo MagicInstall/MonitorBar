@@ -52,7 +52,7 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
             case .menuBar: return NSSize(width: 340, height: 500)
             case .dashboard: return NSSize(width: 340, height: 460)
             case .sensors: return NSSize(width: 340, height: 520)
-            case .about: return NSSize(width: 380, height: 220)
+            case .about: return NSSize(width: 380, height: 272)
             }
         }
 
@@ -154,7 +154,8 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
 
         let root = AnyView(page.makeView()
             .environmentObject(AppSettings.shared)
-            .environmentObject(SystemMonitor.shared))
+            .environmentObject(SystemMonitor.shared)
+            .environmentObject(UpdateChecker.shared))
 
         let hosting = NSHostingController(rootView: root)
         hostingController = hosting

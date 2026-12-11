@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItemController = controller
 
         registerSleepWake()
+        UpdateInstaller.cleanStaleStaging()
         handleDebugArguments(controller)
     }
 
@@ -74,6 +75,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if arguments.contains("--debug-settings") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                 SettingsWindowController.shared.present()
+            }
+        }
+        if arguments.contains("--debug-update-check") {
+            Task { @MainActor in
+                await UpdateChecker.shared.check()
+                print("UPDATE-STATE: \(UpdateChecker.shared.debugSummary)")
+                fflush(stdout)
+                exit(0)
             }
         }
     }
