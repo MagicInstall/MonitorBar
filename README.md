@@ -1,156 +1,117 @@
-# MonitorBar
+<p align="center">
+  <img src="MonitorBar/Resources/Assets.xcassets/AppIcon.appiconset/icon_512x512.png" width="120" alt="MonitorBar 图标">
+</p>
 
-macOS 菜单栏硬件状态监视器 — 基于 **Swift / SwiftUI**, 只支持 **Apple Silicon**。
+<h1 align="center">MonitorBar</h1>
 
-这是 2016–2020 年那版 MonitorBar 的现代化重写版本: 旧的 Intel 时代 SMC key、
-XIB 界面、Helper App 开机启动方案全部被替换掉, 保留了原有的使用方式 ——
-在菜单栏常驻显示 CPU / 内存 / 网络 / 磁盘 / 温度 / 风扇, 点开仪表板看详情。
+<p align="center">
+  <b>macOS 菜单栏上的硬件状态监视器</b><br>
+  CPU · 内存 · 网络 · 磁盘 · 温度 · 风扇，一眼看完。
+</p>
 
----
+<p align="center">
+  <img src="https://img.shields.io/badge/macOS-14%2B-111827?logo=apple&logoColor=white" alt="macOS 14+">
+  <img src="https://img.shields.io/badge/Apple_Silicon-arm64-111827" alt="Apple Silicon">
+  <img src="https://img.shields.io/badge/SwiftUI-%E5%8E%9F%E7%94%9F-F05138?logo=swift&logoColor=white" alt="SwiftUI">
+  <img src="https://img.shields.io/github/v/release/MagicInstall/MonitorBar?label=release" alt="Release">
+</p>
 
-## 系统要求
+MonitorBar 常驻菜单栏，把 CPU 占用、内存、网络、磁盘、温度、风扇这些随时在变的数字，压缩到菜单栏的一小块空间里；想看清细节时，左键点一下就能展开完整仪表板。
 
-| 项目 | 要求 |
-| --- | --- |
-| 芯片 | Apple Silicon(M1 及之后), 已移除 Intel 支持, `ARCHS = arm64` |
-| 系统 | macOS 14 Sonoma 及以上 |
-| 构建 | Xcode 16 及以上(工程使用 file-system synchronized group) |
+它用 Swift / SwiftUI 原生实现，只支持 Apple Silicon。传感器在启动时从本机实时发现，不依赖按机型写死的传感器列表；不安装辅助 App、不写启动项 plist，除了检查更新之外不联网。
 
 ## 功能
 
 ### 菜单栏
 
-- 可自由勾选显示的指标: CPU 占用率、内存占用率、网络速率、磁盘吞吐、
-  CPU 温度、GPU 温度、风扇转速(顺序按勾选先后排列)。
-- 每个指标都可以单独开关图标、走势图与数值, 也可以在菜单栏中为该指标最左侧留出 3pt 隔空(最顶项除外)。
-- 内容由 SwiftUI 视图经 `ImageRenderer` 离屏渲染成 `NSImage`,
-  会跟随系统浅色/深色外观自动切换文字颜色。
-
-### 点击图标(左键)
-
-弹出一个 SwiftUI 仪表板:
-
-- CPU 总占用率 + 迷你曲线、每个核心的负载条、用户/系统/空闲占比;
-- 内存: 应用内存、联动内存、压缩内存、交换空间、内存压力;
-- 网络: 上下行实时速率、本次开机累计流量;
-- 磁盘: 读写速率、容量占用;
-- 温度: CPU / GPU 最高温度、电池温度, 以及用户固定的任意 SMC 温度传感器;
-- 风扇与整机功耗(部分机型不可用)。
-- 仪表板内容可以在「设置 › 仪表板」里勾选开关、拖动排序, 与菜单栏指标的设置相互独立。
-- 每张卡片可以在「设置 › 仪表板」里切换半宽显示: 半宽卡片按顺序交替排进左右两列, 每列各自向上贴紧, 卡片保持原本高度、不会被拉长; 整宽卡片独占一行。
-- 「设置 › 仪表板」用小组件式的格子展示卡片: 点格子开关、格子内选整宽/半宽、拖动格子排序。
-- 仪表板高度随勾选的卡片自动缩放; 卡片总高超过屏幕可用高度时, 仪表板内部滚动。
-- 点仪表板右上角的窗口图标可以把它变成独立窗口(标准系统标题栏 + 三色按钮, 普通窗口层级、不置顶); 窗口内容里不再重复显示仪表板标题行。窗口模式下点击菜单栏图标只会把窗口拿到前面, 不会再弹面板; 关掉窗口就回到菜单栏模式。独立窗口状态不保存, 重启 App 后仍是菜单栏弹出。
-
-### 开机自启
-
-使用 macOS 13 起官方推荐的 **`SMAppService`**(`ServiceManagement` 框架):
-
-- 不再需要 `MagicInstall.MonitorBarHelper` 这个辅助 App, 也不需要往 App 内部塞 `SMLoginItemSetEnabled` 的启动项 plist;
-- 设置里会显示真实状态(未启用 / 已启用 / 等待批准), 需要时可以直接跳到「系统设置 › 通用 › 登录项」。
-
-> 注意: 登录项注册要求 App 位于稳定位置(建议放进 `/Applications`), 并具备有效签名。
-> 在 Xcode 里以 Debug 方式从 DerivedData 运行时, 状态可能显示「尚未注册」。
-
----
-
-## 与旧版本的差异
-
-| 旧实现 | 现在 |
+| 指标 | 菜单栏显示 |
 | --- | --- |
-| 硬编码 Intel SMC key(`TCAD`/`TC0P`/`TG0D`/`TF0Ac`…) | 启动时枚举 SMC 全部 key, 按前缀 + 数值范围动态发现传感器 |
-| 只认 `sp78` 一种温度类型 | 支持 `flt`/`sp78`/`fpe2`/`ioft`(48.16 定点)/`ui*`/`si*`/`ch8*` 等 |
-| Objective-C 传感器类 + Swift 混编、全局可变字典 | 纯 Swift 采集器(`CPUMonitor`/`MemoryMonitor`/…) |
-| XIB + 手写 CoreGraphics 状态栏绘制 | SwiftUI 视图(仪表板、设置、菜单栏内容) |
-| `SMLoginItemSetEnabled` + Helper App | `SMAppService.mainApp` |
-| 假设「前 N 个是能效核」 | 读 IORegistry `AppleARMPE` 下 `cpuN` 的 `cluster-type` 判断 P/E |
-| 未释放 `host_processor_info` 的缓冲区 | 用 `infoCount` 精确 `vm_deallocate`, tick 用 `&-` 防回绕 |
+| CPU 占用率 | 百分比 + 走势图 |
+| 内存占用率 | 百分比 + 走势图，也可以切换成方形饼图 |
+| 网络 | ↑ 上行 / ↓ 下行，两行紧贴显示 |
+| 磁盘 | 读 / 写速率，两行显示 |
+| CPU 温度 | 温度数值 |
+| GPU 温度 | 温度数值 |
+| 风扇转速 | rpm |
 
-Intel 时代的 SATA / 光驱 / 北桥温度等传感器在 Apple Silicon 上已不存在,
-因此这些条目被移除; 任何本机实际存在的 SMC 温度传感器都可以在
-「设置 › 传感器」里勾选固定到仪表板上。
+- 图标、走势图、数值可以逐项开关；勾选顺序就是显示顺序，每项还能额外留出 3pt 隔空。
+- 整体跟着系统浅色 / 深色外观走，不会在深色菜单栏里冒出黑字。
+- 菜单栏空间有限，系统会自行隐藏放不下的项，建议同时显示不超过 4 项。
 
----
+### 仪表板
 
-## 目录结构
+左键点击菜单栏图标弹出，每张卡片对应一个子系统：
 
-```
-MonitorBar/
-├── MonitorBar.xcodeproj          # 新工程(单 target, arm64)
-├── MonitorBar/
-│   ├── App/
-│   │   ├── main.swift            # AppKit 入口
-│   │   ├── AppDelegate.swift     # 生命周期、休眠/唤醒
-│   │   ├── StatusItemController.swift  # 菜单栏按钮、弹窗、独立窗口
-│   │   └── SettingsWindowController.swift
-│   ├── Core/
-│   │   ├── SMC/
-│   │   │   ├── SMCCore.h/.c      # 底层 AppleSMC 访问(key-info 缓存)
-│   │   │   └── SMC.swift         # Swift 封装 + 类型解码
-│   │   ├── Monitors.swift        # CPU / 内存 / 网络 / 磁盘 / 风扇 / 功耗
-│   │   ├── TemperatureMonitor.swift  # 温度传感器发现与归类
-│   │   ├── Models.swift          # 数据模型与历史环形缓冲
-│   │   ├── Formatting.swift      # 数值格式化
-│   │   ├── AppSettings.swift     # UserDefaults 设置
-│   │   ├── SystemMonitor.swift   # 采样中枢(定时器)
-│   │   └── LoginItem.swift       # SMAppService
-│   ├── UI/                       # 全部 SwiftUI 视图
-│   ├── Resources/Assets.xcassets
-│   └── BridgingHeader.h          # Swift ↔ C
-├── Support/Info.plist
-└── Tools/                        # 开发期命令行工具(不参与 App 构建)
-    ├── SMCDump/                  # 打印本机全部 SMC 温度/风扇/功耗 key
-    ├── MonitorDump/              # 打印一次完整的传感器采样
-    └── make_icon.py              # 生成 AppIcon
-```
+- **CPU** — 总占用率与迷你曲线、每个核心的负载条（P / E 核分组）、用户 / 系统 / 空闲占比。
+- **内存** — 已用容量与占比、应用内存、联动内存、压缩内存、交换空间、内存压力。
+- **网络** — 实时上下行速率、本次开机以来的累计流量。
+- **磁盘** — 实时读写速率、容量占用。
+- **温度** — CPU / GPU / 电池温度，以及自选的 SMC 温度传感器。
+- **风扇** — 每个风扇的转速，以及相对该风扇最低 / 最高转速的速度条。
+- **功耗** — 整机功耗（部分机型没有可用的读数）。
 
-## 构建
+卡片可以在「设置 › 仪表板」里开关和拖动排序，与菜单栏显示哪些指标互不影响。每张卡片可切换整宽 / 半宽：半宽卡片按两列紧凑排布，整宽卡片独占一行；仪表板高度随内容自动调整，超出屏幕可用高度时在内部滚动。
 
-Xcode:
+点仪表板右上角的窗口按钮，可以把它变成一个独立窗口（标准窗口层级、不置顶）；窗口模式下再点菜单栏图标只会把窗口带到前面，关掉窗口就回到弹出式仪表板。
 
-```bash
-open MonitorBar.xcodeproj
-# 选择 MonitorBar scheme 后 Run
-```
+### 设置
 
-命令行:
+- **通用** — 刷新间隔 0.5–10 秒；开机自启。登录项使用系统的 `SMAppService`，会显示「已启用 / 等待批准 / 未启用」的真实状态，并可直接跳转到「系统设置 › 通用 › 登录项」。
+- **菜单栏** — 勾选要显示的指标、拖动排序，逐项设置图标 / 图表 / 数值 / 3pt 隔空（内存可切换饼图）。
+- **仪表板** — 用小组件式的格子开关卡片、选择整宽 / 半宽、拖动排序。
+- **传感器** — 搜索并固定本机任意 SMC 温度传感器，固定后出现在温度卡片里。
+- **关于** — 版本信息与检查更新。
 
-```bash
-# Debug
-xcodebuild -project MonitorBar.xcodeproj -target MonitorBar -configuration Debug build
+### 应用内更新
 
-# Release(未签名, 便于本地验证)
-xcodebuild -project MonitorBar.xcodeproj -target MonitorBar -configuration Release build CODE_SIGNING_ALLOWED=NO
-```
+「关于」页会从 GitHub Releases 获取最新版本。有新版本时可以直接下载更新包，校验签名后就地替换并重启；如果 App 所在位置不允许就地替换，会提示改为手动安装。
 
-调试开关(可选):
+## 安装
 
-```bash
-MonitorBar.app/Contents/MacOS/MonitorBar --debug-popover   # 启动后自动弹出仪表板
-MonitorBar.app/Contents/MacOS/MonitorBar --debug-settings  # 启动后自动打开设置
-```
+1. 到 [Releases](https://github.com/MagicInstall/MonitorBar/releases/latest) 下载最新的 `.dmg`。
+2. 打开磁盘映像，把 **MonitorBar** 拖进 **Applications**。
+3. 推出磁盘映像，从「应用程序」里启动。
 
-## 开发工具
+> **首次打开被系统拦截？**
+> 当前发布包是 ad-hoc 签名、未经 Apple 公证。可以在「访达」里右键点击 MonitorBar → **打开** → 再确认一次；或者执行：
+>
+> ```bash
+> xattr -dr com.apple.quarantine /Applications/MonitorBar.app
+> ```
 
-```bash
-# 打印本机 SMC 传感器(Swift + C 混编)
-clang -c MonitorBar/Core/SMC/SMCCore.c -o /tmp/smc.o
-swiftc -import-objc-header MonitorBar/BridgingHeader.h \
-    MonitorBar/Core/SMC/SMC.swift Tools/SMCDump/main.swift /tmp/smc.o -o /tmp/smcdump
-/tmp/smcdump
-```
+> 开机自启依赖系统登录项注册，请把 App 放在 `/Applications` 这类稳定位置，不要直接从磁盘映像或「下载」文件夹里运行。
+
+## 系统要求
+
+| 项目 | 要求 |
+| --- | --- |
+| 芯片 | Apple Silicon（M1 及之后） |
+| 系统 | macOS 14 Sonoma 及以上 |
+
+Intel Mac 的旧版实现保留在 `legacy-intel` 分支。
+
+## 隐私
+
+- 所有指标都在本机通过 SMC / IOKit / sysctl 读取，不上传任何数据。
+- 唯一的网络请求发生在你点击「检查更新」时，用于访问 GitHub Releases。
+- 不安装辅助 App、不写启动项 plist，开机自启由系统统一管理。
 
 ## 已知限制
 
-- **不能开启 App Sandbox**: 沙盒下 `IOServiceOpen("AppleSMC")` 会被拒绝,
-  且没有对应的临时例外。当前工程未启用沙盒。
-- 功耗只有整机读数(SMC `PSTR`); CPU/GPU 分项功耗需要私有框架 IOReport,
-  在 macOS 27 上还需要私有 entitlement, 因此没有实现。
-- 不同 SoC 的 SMC key 命名差异很大, 传感器名称以 key 名为准
-  (`Tp09`、`Tg0f` 等), 只对少数已知 key(TB0T/TB1T/TB2T/TCHP…)做了友好命名。
-- 无风扇机型(MacBook Air)会自动隐藏风扇相关界面。
+- **不能开启 App Sandbox**：沙盒下无法访问 AppleSMC，因此没有上架 Mac App Store。
+- **功耗只有整机读数**：CPU / GPU 分项功耗需要私有框架与额外 entitlement，暂未实现。
+- **传感器名称以 SMC key 为准**（如 `Tp09`、`Tg0f`），只有少数常见 key 做了友好命名。
+- **无风扇机型**（如 MacBook Air）会自动隐藏风扇相关界面。
+- 发布包未经过 Apple 公证，首次启动需要手动放行一次。
+
+## 从源码构建
+
+需要 Xcode 16 或更新版本：打开 `MonitorBar.xcodeproj`，选择 **MonitorBar** scheme 运行即可。
+
+## 反馈
+
+遇到问题或有想法，欢迎[提 Issue](https://github.com/MagicInstall/MonitorBar/issues)。
 
 ## 许可
 
-旧代码中来自 devnull 的 `smc.c` 与 HWSensors 项目(kozlek)的部分为 GPLv2,
-本仓库的 SMC 底层实现沿用其协议; 其余原创代码版权归 Magic Install 所有。
+SMC 底层实现沿用 devnull 的 `smc.c` 与 [HWSensors](https://github.com/kozlek/HWSensors)（kozlek）的 GPLv2 协议；其余原创代码版权归 Magic Install 所有。
