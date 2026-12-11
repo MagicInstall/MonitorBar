@@ -4,7 +4,7 @@ macOS 菜单栏硬件状态监视器 — 基于 **Swift / SwiftUI**, 只支持 *
 
 这是 2016–2020 年那版 MonitorBar 的现代化重写版本: 旧的 Intel 时代 SMC key、
 XIB 界面、Helper App 开机启动方案全部被替换掉, 保留了原有的使用方式 ——
-在菜单栏常驻显示 CPU / 内存 / 网络 / 磁盘 / 温度 / 风扇, 点开面板看详情。
+在菜单栏常驻显示 CPU / 内存 / 网络 / 磁盘 / 温度 / 风扇, 点开仪表板看详情。
 
 ---
 
@@ -22,13 +22,13 @@ XIB 界面、Helper App 开机启动方案全部被替换掉, 保留了原有的
 
 - 可自由勾选显示的指标: CPU 占用率、内存占用率、网络速率、磁盘吞吐、
   CPU 温度、GPU 温度、风扇转速(顺序按勾选先后排列)。
-- 每个指标都可以选择是否显示 SF Symbol 图标与迷你走势图。
+- 每个指标都可以单独开关图标、走势图与数值, 也可以在菜单栏中为该指标最左侧留出 3pt 隔空(最顶项除外)。
 - 内容由 SwiftUI 视图经 `ImageRenderer` 离屏渲染成 `NSImage`,
   会跟随系统浅色/深色外观自动切换文字颜色。
 
 ### 点击图标(左键)
 
-弹出一个 SwiftUI 面板:
+弹出一个 SwiftUI 仪表板:
 
 - CPU 总占用率 + 迷你曲线、每个核心的负载条、用户/系统/空闲占比;
 - 内存: 应用内存、联动内存、压缩内存、交换空间、内存压力;
@@ -36,12 +36,11 @@ XIB 界面、Helper App 开机启动方案全部被替换掉, 保留了原有的
 - 磁盘: 读写速率、容量占用;
 - 温度: CPU / GPU 最高温度、电池温度, 以及用户固定的任意 SMC 温度传感器;
 - 风扇与整机功耗(部分机型不可用)。
-
-### 右键菜单
-
-- **显示每一个 CPU 核心的使用率**(性能核 P1…、能效核 E1…), 用彩色进度条 + 百分比表示;
-- 菜单打开期间会每秒刷新一次, 数值是实时的;
-- 附带: 打开监控面板、偏好设置、活动监视器、关于、退出。
+- 仪表板内容可以在「设置 › 仪表板」里勾选开关、拖动排序, 与菜单栏指标的设置相互独立。
+- 每张卡片可以在「设置 › 仪表板」里切换半宽显示: 半宽卡片按顺序交替排进左右两列, 每列各自向上贴紧, 卡片保持原本高度、不会被拉长; 整宽卡片独占一行。
+- 「设置 › 仪表板」用小组件式的格子展示卡片: 点格子开关、格子内选整宽/半宽、拖动格子排序。
+- 仪表板高度随勾选的卡片自动缩放; 卡片总高超过屏幕可用高度时, 仪表板内部滚动。
+- 点仪表板右上角的窗口图标可以把它变成独立窗口(标准系统标题栏 + 三色按钮, 普通窗口层级、不置顶); 窗口内容里不再重复显示仪表板标题行。窗口模式下点击菜单栏图标只会把窗口拿到前面, 不会再弹面板; 关掉窗口就回到菜单栏模式。独立窗口状态不保存, 重启 App 后仍是菜单栏弹出。
 
 ### 开机自启
 
@@ -62,14 +61,14 @@ XIB 界面、Helper App 开机启动方案全部被替换掉, 保留了原有的
 | 硬编码 Intel SMC key(`TCAD`/`TC0P`/`TG0D`/`TF0Ac`…) | 启动时枚举 SMC 全部 key, 按前缀 + 数值范围动态发现传感器 |
 | 只认 `sp78` 一种温度类型 | 支持 `flt`/`sp78`/`fpe2`/`ioft`(48.16 定点)/`ui*`/`si*`/`ch8*` 等 |
 | Objective-C 传感器类 + Swift 混编、全局可变字典 | 纯 Swift 采集器(`CPUMonitor`/`MemoryMonitor`/…) |
-| XIB + 手写 CoreGraphics 状态栏绘制 | SwiftUI 视图(面板、设置、菜单栏内容) |
+| XIB + 手写 CoreGraphics 状态栏绘制 | SwiftUI 视图(仪表板、设置、菜单栏内容) |
 | `SMLoginItemSetEnabled` + Helper App | `SMAppService.mainApp` |
 | 假设「前 N 个是能效核」 | 读 IORegistry `AppleARMPE` 下 `cpuN` 的 `cluster-type` 判断 P/E |
 | 未释放 `host_processor_info` 的缓冲区 | 用 `infoCount` 精确 `vm_deallocate`, tick 用 `&-` 防回绕 |
 
 Intel 时代的 SATA / 光驱 / 北桥温度等传感器在 Apple Silicon 上已不存在,
 因此这些条目被移除; 任何本机实际存在的 SMC 温度传感器都可以在
-「设置 › 传感器」里勾选固定到面板上。
+「设置 › 传感器」里勾选固定到仪表板上。
 
 ---
 
@@ -82,7 +81,7 @@ MonitorBar/
 │   ├── App/
 │   │   ├── main.swift            # AppKit 入口
 │   │   ├── AppDelegate.swift     # 生命周期、休眠/唤醒
-│   │   ├── StatusItemController.swift  # 菜单栏按钮、弹窗、右键菜单
+│   │   ├── StatusItemController.swift  # 菜单栏按钮、弹窗、独立窗口
 │   │   └── SettingsWindowController.swift
 │   ├── Core/
 │   │   ├── SMC/
@@ -127,8 +126,7 @@ xcodebuild -project MonitorBar.xcodeproj -target MonitorBar -configuration Relea
 调试开关(可选):
 
 ```bash
-MonitorBar.app/Contents/MacOS/MonitorBar --debug-popover   # 启动后自动弹出面板
-MonitorBar.app/Contents/MacOS/MonitorBar --debug-menu      # 启动后自动弹出右键菜单
+MonitorBar.app/Contents/MacOS/MonitorBar --debug-popover   # 启动后自动弹出仪表板
 MonitorBar.app/Contents/MacOS/MonitorBar --debug-settings  # 启动后自动打开设置
 ```
 

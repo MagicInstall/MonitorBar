@@ -39,37 +39,63 @@ struct Sparkline: View {
     /// 打开时忽略 `showsSolidFill` / `showsFill` 和折线。
     var showsBars: Bool = false
 
-    /// 图表四周的圆角半径(0 = 直角)。
+    /// 柱状模式的固定槽位数(0 = 按当前采样数铺满)。
     ///
-    /// 填充/柱体与折线都会被裁到这个圆角矩形里, 所以底部两个角也是圆的;
-    /// 顶部的两个角由 `showsTopBorder` 的边框圆角负责。
+    /// 菜单栏传窗口大小(20): 采样不足时柱子保持固定宽度、从右侧一根根补齐,
+    /// 不会把少量柱子横向拉宽。
+    var barSlots: Int = 0
+
+    /// 图表四角圆角半径(0 = 直角)。
+    ///
+    /// 填充/柱体会被裁到这个圆角矩形里; 有边框时底部裁到下边线的内缘,
+    /// 所以柱子的底边和固定下边线刚好接触, 不会盖住下边线。
     var cornerRadius: CGFloat = 0
 
-    /// 顶部「冖」形上边框。
+    /// 图表边框。
     ///
-    /// 横线贴着图表顶部, 左右两条竖线从圆角处向下延伸, 分别停在
-    /// 「最左 / 最右采样点正上方 borderGap」的位置 —— 所以两条竖线的
-    /// 长度会随首尾采样值动态变化, 且不会和曲线/填充连在一起。
+    /// - 顶部横线 + 左右竖线: 竖线长度按首尾三根柱子中最高的那根动态伸缩;
+    /// - 底部是固定的下边线 + 左右下角圆角;
+    /// - 柱子底部停在下边线内缘, 与下边线接触但不覆盖。
     var showsTopBorder: Bool = false
     var borderWidth: CGFloat = 0.5
     var borderGap: CGFloat = 1
 
+    /// 时间刻度: 每隔 `tickInterval` 个采样画一根竖线。
+    ///
+    /// 刻度锚定在「全局采样序号」`newestIndex` 上, 所以窗口前进时刻度会左移。
+    /// 画在柱子后面, 用柱子颜色的淡半透明版本; 柱子以上的空白区能看到刻度,
+    /// 柱子本身会把它盖住。
+    var newestIndex: Int = -1
+    var tickInterval: Int = 0
+    var tickColor: Color? = nil
+
     var body: some View {
         GeometryReader { geometry in
-            // 曲线/填充与「冖」形边框同宽, 都占到图表的最左/最右边缘。
-            let points = normalizedPoints(in: geometry.size)
+            let topInset = showsTopBorder ? borderWidth : 0
+            let bottomInset = showsTopBorder ? borderWidth : 0
+            let baseY = geometry.size.height - bottomInset
+            let points = normalizedPoints(in: geometry.size,
+                                          topInset: topInset,
+                                          bottomInset: bottomInset)
 
             ZStack {
-                // 面积/柱体 + 折线裁成圆角; 底部的两个圆角就来自这里。
+                // 柱体/面积 + 折线, 裁到边框内缘的圆角矩形里。
                 Group {
+                    // 时间刻度在柱子后面, 默认和柱子同色。
+                    if tickInterval > 0, newestIndex >= 0, !points.isEmpty {
+                        tickPath(in: geometry.size, points: points)
+                            .stroke(tickColor ?? color.opacity(0.30),
+                                    style: StrokeStyle(lineWidth: 0.5, lineCap: .butt))
+                    }
+
                     if showsBars, points.count > 1 {
-                        barsPath(in: geometry.size, points: points)
+                        barsPath(in: geometry.size, points: points, baseY: baseY)
                             .fill(color)
                     } else if showsSolidFill, points.count > 1 {
-                        areaPath(in: geometry.size, points: points)
+                        areaPath(in: geometry.size, points: points, baseY: baseY)
                             .fill(color)
                     } else if showsFill, points.count > 1 {
-                        areaPath(in: geometry.size, points: points)
+                        areaPath(in: geometry.size, points: points, baseY: baseY)
                             .fill(
                                 LinearGradient(colors: [color.opacity(0.35), color.opacity(0.02)],
                                                startPoint: .top,
@@ -88,11 +114,15 @@ struct Sparkline: View {
                     }
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height)
-                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .clipShape(fillClip(in: geometry.size))
 
-                // 「冖」形上边框, 画在最上层, 不参与上面的圆角裁切。
+                // 顶部/左右边框 + 固定底部边框, 画在最上层。
                 if showsTopBorder, points.count > 1 {
                     topBorderPath(in: geometry.size, points: points)
+                        .stroke(color, style: StrokeStyle(lineWidth: borderWidth,
+                                                          lineCap: .butt,
+                                                          lineJoin: .round))
+                    bottomBorderPath(in: geometry.size)
                         .stroke(color, style: StrokeStyle(lineWidth: borderWidth,
                                                           lineCap: .butt,
                                                           lineJoin: .round))
@@ -102,7 +132,7 @@ struct Sparkline: View {
         .drawingGroup()
     }
 
-    private func normalizedPoints(in size: CGSize) -> [CGPoint] {
+    private func normalizedPoints(in size: CGSize, topInset: CGFloat, bottomInset: CGFloat) -> [CGPoint] {
         guard values.count > 1, size.width > 0, size.height > 0 else { return [] }
 
         let upper: Double
@@ -112,49 +142,95 @@ struct Sparkline: View {
             upper = max(values.max() ?? 1, 0.0001)
         }
 
+        // 顶部/底部都从边框内缘开始: 最高只顶到上边线, 最低只落到下边线。
+        let plotHeight = max(0, size.height - topInset - bottomInset)
         let step = size.width / CGFloat(values.count - 1)
         return values.enumerated().map { index, value in
             let ratio = max(0, min(1, value / upper))
             return CGPoint(x: CGFloat(index) * step,
-                           y: size.height - CGFloat(ratio) * size.height)
+                           y: topInset + (1 - CGFloat(ratio)) * plotHeight)
         }
     }
 
+    /// 柱体/面积的裁切路径。
+    ///
+    /// 有边框时底部裁到下边线的内缘, 底部两角仍是圆角;
+    /// 没有边框(例如面板大图)时裁到整个图表的圆角矩形。
+    private func fillClip(in size: CGSize) -> Path {
+        if showsTopBorder {
+            let rect = CGRect(x: 0, y: 0, width: size.width, height: size.height - borderWidth)
+            return RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).path(in: rect)
+        }
+        return RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .path(in: CGRect(origin: .zero, size: size))
+    }
+
+    /// 时间刻度竖线: 每 `tickInterval` 个真实采样一根, 锚定全局序号。
+    private func tickPath(in size: CGSize, points: [CGPoint]) -> Path {
+        var path = Path()
+        guard tickInterval > 0, newestIndex >= 0, !points.isEmpty else { return path }
+
+        let slots = max(barSlots, points.count)
+        let firstSlot = slots - points.count
+        let barWidth = size.width / CGFloat(max(slots, 1))
+        let step = points.count > 1 ? size.width / CGFloat(points.count - 1) : 0
+
+        for (index, _) in points.enumerated() {
+            let absolute = newestIndex - (points.count - 1 - index)
+            guard absolute >= 0, absolute % tickInterval == 0 else { continue }
+            let x: CGFloat
+            if showsBars {
+                // 刻度落在柱子的中心
+                x = (CGFloat(firstSlot + index) + 0.5) * barWidth
+            } else {
+                x = CGFloat(index) * step
+            }
+            path.move(to: CGPoint(x: x, y: 0))
+            path.addLine(to: CGPoint(x: x, y: size.height))
+        }
+        return path
+    }
+
     /// 折线下方的面积闭合路径: 折线 + 底边, 用于实心/渐变填充。
-    private func areaPath(in size: CGSize, points: [CGPoint]) -> Path {
+    private func areaPath(in size: CGSize, points: [CGPoint], baseY: CGFloat) -> Path {
         Path { path in
-            path.move(to: CGPoint(x: 0, y: size.height))
+            path.move(to: CGPoint(x: 0, y: baseY))
             for point in points { path.addLine(to: point) }
-            path.addLine(to: CGPoint(x: size.width, y: size.height))
+            path.addLine(to: CGPoint(x: size.width, y: baseY))
             path.closeSubpath()
         }
     }
 
-    /// 柱状/阶梯路径: 每根柱子占满 `width / count` 的槽。
-    ///
-    /// 只画竖边和水平的柱顶; 相邻柱子高度不同时是一段竖直台阶,
-    /// 不会出现斜线。柱子之间没有缝隙, 填充后就是一块阶梯面积。
-    private func barsPath(in size: CGSize, points: [CGPoint]) -> Path {
+    /// 柱状/阶梯路径: 每根柱子占满 `width / slots` 的槽, 底边在 baseY。
+    private func barsPath(in size: CGSize, points: [CGPoint], baseY: CGFloat) -> Path {
         Path { path in
             guard !points.isEmpty else { return }
 
-            let barWidth = size.width / CGFloat(points.count)
-            path.move(to: CGPoint(x: 0, y: size.height))
+            let slots = max(barSlots, points.count)
+            guard slots > 0 else { return }
+            let barWidth = size.width / CGFloat(slots)
+            let firstSlot = slots - points.count
+
+            path.move(to: CGPoint(x: CGFloat(firstSlot) * barWidth, y: baseY))
 
             for (index, point) in points.enumerated() {
-                let left = CGFloat(index) * barWidth
+                let left = CGFloat(firstSlot + index) * barWidth
                 let right = left + barWidth
                 // 先竖直到这根柱子的高度, 再水平走完柱顶
                 path.addLine(to: CGPoint(x: left, y: point.y))
                 path.addLine(to: CGPoint(x: right, y: point.y))
             }
 
-            path.addLine(to: CGPoint(x: size.width, y: size.height))
+            path.addLine(to: CGPoint(x: size.width, y: baseY))
             path.closeSubpath()
         }
     }
 
-    /// 顶部「冖」形边框: 一条带圆角的横线 + 两条随首尾采样值变长的竖线。
+    /// 顶部横线 + 左右竖线。
+    ///
+    /// - 左边线: 还没填满、左侧没有柱子时保持最长; 填满后看最左三根, 取最高的。
+    /// - 右边线: 贴着最新柱子; 不足三根时跟最后一根, 够三根后看最右三根, 取最高的。
+    /// - 两边最多延伸到底部圆角上方 borderGap 处, 不会和下圆角连在一起。
     private func topBorderPath(in size: CGSize, points: [CGPoint]) -> Path {
         let inset = borderWidth / 2
         let maxRadius = min((size.width - inset * 2) / 2, (size.height - inset * 2) / 2)
@@ -162,12 +238,34 @@ struct Sparkline: View {
         let topY = inset
         let leftX = inset
         let rightX = size.width - inset
-        // 竖线至少要到圆角结束的位置, 否则会钻到圆角里面去。
+        // 竖线至少到顶部圆角结束处; 最长时也要在下方圆角上方留出
+        // 和避开柱子一样的 borderGap, 不要和下圆角连在一起。
         let minimumEnd = topY + radius
+        let bottomCornerTop = size.height - inset - radius
+        let sideLowerLimit = max(minimumEnd, bottomCornerTop - borderGap)
 
-        // 竖线末端 = 采样点 y - 间隙; y 越小越高。首尾点太靠顶部时收在圆角处。
-        let leftEnd = max(points[0].y - borderGap, minimumEnd)
-        let rightEnd = max(points[points.count - 1].y - borderGap, minimumEnd)
+        // 柱子靠右对齐: 还没填满时左边是空的, 左边线保持最长(到下圆角上方留缝),
+        // 不要拿右边那几根柱子的高度来决定左边线。填满后(leftSlot == 0)再按最左三根伸缩。
+        let slots = max(barSlots, points.count)
+        let firstSlot = slots - points.count
+        let hasEmptyLeftEdge = showsBars && barSlots > 0 && firstSlot > 0
+
+        let leftEnd: CGFloat
+        if hasEmptyLeftEdge {
+            leftEnd = sideLowerLimit
+        } else {
+            let leftSampleY = points.prefix(3).map { $0.y }.min() ?? points[0].y
+            leftEnd = min(max(leftSampleY - borderGap, minimumEnd), sideLowerLimit)
+        }
+
+        // 右侧永远贴着最新柱子; 不足 3 根时先跟最后一根, 够 3 根后再取最右三根最高。
+        let rightSampleY: CGFloat
+        if showsBars, points.count < 3 {
+            rightSampleY = points[points.count - 1].y
+        } else {
+            rightSampleY = points.suffix(3).map { $0.y }.min() ?? points[points.count - 1].y
+        }
+        let rightEnd = min(max(rightSampleY - borderGap, minimumEnd), sideLowerLimit)
 
         var path = Path()
         path.move(to: CGPoint(x: leftX, y: leftEnd))
@@ -187,8 +285,32 @@ struct Sparkline: View {
             path.addLine(to: CGPoint(x: rightX, y: topY))
         }
 
-        // 右侧竖线, 停在最右采样点上方
+        // 右侧竖线, 停在最右三根中最高那根的上方
         path.addLine(to: CGPoint(x: rightX, y: rightEnd))
+        return path
+    }
+
+    /// 固定的下边线 + 左下/右下圆角。
+    private func bottomBorderPath(in size: CGSize) -> Path {
+        let inset = borderWidth / 2
+        let maxRadius = min((size.width - inset * 2) / 2, (size.height - inset * 2) / 2)
+        let radius = max(0, min(cornerRadius, maxRadius))
+        let bottomY = size.height - inset
+        let leftX = inset
+        let rightX = size.width - inset
+
+        var path = Path()
+        // 下边线
+        path.move(to: CGPoint(x: leftX + radius, y: bottomY))
+        path.addLine(to: CGPoint(x: rightX - radius, y: bottomY))
+        // 左下圆角
+        path.move(to: CGPoint(x: leftX + radius, y: bottomY))
+        path.addQuadCurve(to: CGPoint(x: leftX, y: bottomY - radius),
+                          control: CGPoint(x: leftX, y: bottomY))
+        // 右下圆角
+        path.move(to: CGPoint(x: rightX - radius, y: bottomY))
+        path.addQuadCurve(to: CGPoint(x: rightX, y: bottomY - radius),
+                          control: CGPoint(x: rightX, y: bottomY))
         return path
     }
 }
@@ -283,24 +405,36 @@ struct DetailRow: View {
     var label: String
     var value: String
     var valueColor: Color = .primary
+    /// 半宽卡片里用更小的字号, 避免两列并排时挤在一起。
+    var compact: Bool = false
 
     var body: some View {
-        HStack {
+        HStack(spacing: 6) {
             Text(label)
-                .font(.system(size: 11))
+                .font(.system(size: compact ? 9.5 : 11))
                 .foregroundStyle(.secondary)
-            Spacer(minLength: 8)
+                .lineLimit(1)
+            Spacer(minLength: compact ? 4 : 8)
             Text(value)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: compact ? 9.5 : 11, weight: .medium))
                 .monospacedDigit()
                 .foregroundStyle(valueColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
     }
 }
 
 // MARK: - 内存方形饼图
 
-/// 内存构成饼图: 应用 / 联动 / 压缩 / 交换 / 空闲, 按比例分片。
+/// 内存构成方形饼图: 应用 / 联动 / 压缩 / 交换 / 空闲, 按角度比例分片。
+///
+/// 菜单栏交付给系统的是模板图, 色相会被压成单一色调;
+/// 所以这里不用色相, 也不用图案, 改用透明度(深浅)区分分片。
+/// 空闲内存不填充, 直接透出菜单栏; 外框由 MenuBarContentView 画, 与走势图同粗同色。
+///
+/// 分片从圆心一直铺到外框, 靠外层视图的圆角矩形裁切;
+/// 所以四个角也被分片填满, 不再是圆饼外面露出的背景。
 struct MemoryPie: View {
 
     var app: Double
@@ -309,17 +443,19 @@ struct MemoryPie: View {
     var swap: Double
     var free: Double
 
-    private var segments: [(value: Double, color: Color)] {
-        let raw: [(Double, Color)] = [
-            (max(0, app), .blue),
-            (max(0, wired), .orange),
-            (max(0, compressed), .purple),
-            (max(0, swap), .red),
-            (max(0, free), Color.primary.opacity(0.15)),
+    /// 每一片的占比与不透明度。应用给满不透明度, 交换用 85%;
+    /// 空闲保持 0, 完全不填充。
+    private var segments: [(value: Double, opacity: Double)] {
+        let raw: [(Double, Double)] = [
+            (max(0, app), 1.00),
+            (max(0, wired), 0.65),
+            (max(0, compressed), 0.45),
+            (max(0, swap), 0.85),
+            (max(0, free), 0.00),
         ]
         let total = raw.reduce(0) { $0 + $1.0 }
         guard total > 0 else { return [] }
-        return raw.map { (value: $0.0 / total, color: $0.1) }
+        return raw.map { (value: $0.0 / total, opacity: $0.1) }
     }
 
     var body: some View {
@@ -331,30 +467,26 @@ struct MemoryPie: View {
                               height: side)
             let slices = segments
 
-            if slices.count <= 1 {
-                Circle()
-                    .fill(slices.first?.color ?? Color.primary.opacity(0.15))
-                    .padding(side * 0.02)
-            } else {
-                ZStack {
-                    ForEach(Array(slices.enumerated()), id: \.offset) { entry in
-                        piePath(start: startFraction(of: entry.offset, in: slices),
-                                end: startFraction(of: entry.offset, in: slices) + entry.element.value,
-                                in: rect)
-                            .fill(entry.element.color)
-                    }
+            ZStack {
+                ForEach(Array(slices.enumerated()), id: \.offset) { entry in
+                    piePath(start: startFraction(of: entry.offset, in: slices),
+                            end: startFraction(of: entry.offset, in: slices) + entry.element.value,
+                            in: rect)
+                        .fill(Color.primary.opacity(entry.element.opacity))
                 }
             }
         }
     }
 
-    private func startFraction(of index: Int, in slices: [(value: Double, color: Color)]) -> Double {
+    private func startFraction(of index: Int, in slices: [(value: Double, opacity: Double)]) -> Double {
         slices.prefix(index).reduce(0) { $0 + $1.value }
     }
 
     private func piePath(start: Double, end: Double, in rect: CGRect) -> Path {
         let center = CGPoint(x: rect.midX, y: rect.midY)
-        let radius = min(rect.width, rect.height) / 2
+        // 半径取到方形对角线的一半再留一点余量, 分片才能盖住四个角;
+        // 超出方形的部分由外层 MenuBarContentView 的圆角矩形裁掉。
+        let radius = ((rect.width * rect.width + rect.height * rect.height).squareRoot() / 2) + 1
 
         var path = Path()
         path.move(to: center)

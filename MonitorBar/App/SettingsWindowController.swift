@@ -17,6 +17,7 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
     enum Page: String, CaseIterable {
         case general
         case menuBar
+        case dashboard
         case sensors
         case about
 
@@ -24,6 +25,7 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
             switch self {
             case .general: return "通用"
             case .menuBar: return "菜单栏"
+            case .dashboard: return "仪表板"
             case .sensors: return "传感器"
             case .about: return "关于"
             }
@@ -33,6 +35,7 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
             switch self {
             case .general: return "gearshape"
             case .menuBar: return "menubar.rectangle"
+            case .dashboard: return "square.grid.2x2"
             case .sensors: return "thermometer.medium"
             case .about: return "info.circle"
             }
@@ -47,6 +50,7 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
             switch self {
             case .general: return NSSize(width: 380, height: 350)
             case .menuBar: return NSSize(width: 340, height: 500)
+            case .dashboard: return NSSize(width: 340, height: 460)
             case .sensors: return NSSize(width: 340, height: 520)
             case .about: return NSSize(width: 380, height: 220)
             }
@@ -59,6 +63,8 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
                 return AnyView(GeneralSettingsView())
             case .menuBar:
                 return AnyView(MenuBarSettingsView())
+            case .dashboard:
+                return AnyView(PanelSettingsView())
             case .sensors:
                 return AnyView(SensorSettingsView())
             case .about:
