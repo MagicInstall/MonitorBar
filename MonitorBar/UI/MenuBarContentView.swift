@@ -12,11 +12,11 @@
 //
 //  排版(从左到右):
 //    图片 = [ slot(指标) ] [间距] [ slot(指标) ] ...
-//    slot = [图标] [图表] [数值]
+//    slot = [左侧隔空?] [图标] [图表] [数值]
 //    两行数值(网络/磁盘) = 每行一整串文字, 整串右对齐。
 //
 //  调参入口(搜这些标记):
-//    【间距-1】指标间距      【间距-3】单项内部间距   【间距-4】两行行距
+//    【间距-0】单项左侧隔空  【间距-1】指标间距      【间距-3】单项内部间距   【间距-4】两行行距
 //    【尺寸-1】图标占位      【尺寸-2】图表尺寸       【尺寸-3】数值宽度
 //    【尺寸-4】两行块槽宽    【对齐-1】数值右对齐     【对齐-2】两行右对齐
 //
@@ -28,6 +28,8 @@ struct MenuBarContentView: View {
     var items: [BarItem]
     var snapshot: Snapshot
     var histories: [BarItem: [Double]]
+    /// 每项最新采样的全局序号, 用于走势图的时间刻度。
+    var historyAnchors: [BarItem: Int] = [:]
     var displays: [BarItem: BarItemDisplay]
     var colorScheme: ColorScheme
 
@@ -37,12 +39,14 @@ struct MenuBarContentView: View {
         // 【间距-1】指标之间的水平间距。调大更松、更占地方, 调小更紧凑;
         // 不影响每个指标自身的宽度, 与单项内部间距(【间距-3】)独立。
         HStack(spacing: 2) {
-            ForEach(items, id: \.self) { item in
-                itemView(for: item)
+            ForEach(Array(items.enumerated()), id: \.element) { entry in
+                itemView(for: entry.element, isFirst: entry.offset == 0)
                     // 每个指标占一个固定宽度的槽位(宽度见 slotWidth(for:)),
                     // 高度取菜单栏可用高度(NSStatusBar.system.thickness),
                     // 超出可用高度的内容会被系统裁掉或等比缩小。
-                    .frame(width: slotWidth(for: item), height: 22, alignment: .leading)
+                    .frame(width: slotWidth(for: entry.element, isFirst: entry.offset == 0),
+                           height: 22,
+                           alignment: .leading)
             }
         }
         // 基础字体: SF Compact 比 SF Pro 略窄, 适合菜单栏这种寸土寸金的地方。
@@ -51,8 +55,9 @@ struct MenuBarContentView: View {
         .foregroundStyle(.primary)
         // 图片总高度, 与槽位高度保持一致。
         .frame(height: 22)
-        // 菜单栏深浅由壁纸决定, 把颜色方案注入进去,
-        // 让 .primary 在离屏渲染时也能取到正确的黑/白。
+        // 颜色方案只决定 .primary 解析成黑还是白(以及 alpha):
+        // 菜单栏里固定传 .light —— 装到按钮上的是模板图, 只取 alpha, 颜色由系统按状态上色;
+        // 预览里传 .dark, 让画布更接近深色壁纸下的观感。
         .environment(\.colorScheme, colorScheme)
     }
 
@@ -61,6 +66,12 @@ struct MenuBarContentView: View {
     // 【尺寸-1】图标占位宽度: 只决定给图标留多宽的位置, 与图标自身字号无关。
     // 调大会让图标与图表之间更空, 调小则可能挤压图标。
     private let iconWidth: CGFloat = 13
+
+    // 【间距-0】每一项自己的「左侧隔空」: 开启时在整项最前面额外留出的宽度。
+    // 只把这一项的内容整体右移, 不改变项内各段的间距;
+    // 槽位宽度会同步加宽, 所以不会挤压后面的指标。
+    // 首个指标没有左邻项, 永远不加, 见 showsLeadingGap(for:isFirst:)。
+    private let leadingGapWidth: CGFloat = 3
 
     // 【尺寸-2】图表(走势图 / 内存饼图)的边长。正方形, 同时决定列宽和高度;
     // 受菜单栏高度限制, 不能高过状态栏可用高度, 否则会被裁切。
@@ -76,6 +87,10 @@ struct MenuBarContentView: View {
     private let chartBorderWidth: CGFloat = 0.5
     private let chartBorderGap: CGFloat = 2
 
+    // 【尺寸-2d】时间刻度间隔: 每多少个采样画一根竖线。
+    // 20 个采样的窗口里每 5 根一条(默认 2s 刷新 ≈ 10 秒一根)。
+    private let chartTickInterval = 5
+
     private func display(_ item: BarItem) -> BarItemDisplay {
         displays[item] ?? BarItemDisplay()
     }
@@ -88,13 +103,22 @@ struct MenuBarContentView: View {
         return options.chart
     }
 
+    /// 该项是否真的需要左侧隔空。
+    ///
+    /// 最左边的槽位(首个指标)没有左邻项, 即使设置里曾经打开过隔空也不加;
+    /// 这样把某项拖到最顶后, 菜单栏不会无缘无故多出 3pt。
+    private func showsLeadingGap(for item: BarItem, isFirst: Bool) -> Bool {
+        !isFirst && display(item).leadingGap
+    }
+
     /// 计算一个指标的固定槽位宽度 = 各段宽度之和。
     ///
     /// 图标与图表两段在自身宽度之外还各补了一点余量, 与 itemView 里的 spacing
     /// 叠加, 一起决定段与段的视觉间距; 只改其中一边会导致内容被压缩或出现空白。
-    private func slotWidth(for item: BarItem) -> CGFloat {
+    private func slotWidth(for item: BarItem, isFirst: Bool) -> CGFloat {
         let options = display(item)
         var width: CGFloat = 0
+        if showsLeadingGap(for: item, isFirst: isFirst) { width += leadingGapWidth }
         if options.icon { width += iconWidth + 2 }
         if showsChart(for: item) { width += chartSize + 3 }
         if options.value { width += valueWidth(for: item) }
@@ -107,12 +131,13 @@ struct MenuBarContentView: View {
     /// 文字重新排布 —— 这是整条菜单栏不抖动的关键。
     ///
     /// 宽度按「该类指标可能出现的最大字符数」量出来即可: 百分比与温度会到三位数,
-    /// 风扇是四位数转速; 网络/磁盘的两行块则按最长的一整串来定, 这样两行的字号
-    /// 才能固定, 不必随字符数缩放(单行数值仍保留 minimumScaleFactor 兜底)。
+    /// 风扇是四位数转速; 网络/磁盘的两行块当前取 47(比最长串 `↑999MB/s` 略窄):
+    /// 字号基本固定, 只有超宽的长数值会轻微缩放(见 twoLineValues 的 0.9 兜底),
+    /// 不会出现省略号。
     private func valueWidth(for item: BarItem) -> CGFloat {
         switch item {
         case .cpuPercent, .memoryPercent: return 22
-        case .networkSpeed, .diskActivity: return 49
+        case .networkSpeed, .diskActivity: return 47
         case .cpuTemperature, .gpuTemperature: return 20
         case .fanSpeed: return 25
         }
@@ -120,10 +145,10 @@ struct MenuBarContentView: View {
 
     // MARK: - 单个组件
 
-    /// 一个指标的内部结构: 图标 | 图表 | 数值。
-    /// 三段是否出现, 由「设置 › 菜单栏」里该项的显示开关决定。
+    /// 一个指标的内部结构: 最前面可选的 3pt 隔空 + 图标 | 图表 | 数值。
+    /// 各段是否出现, 由「设置 › 菜单栏」里该项的显示开关决定。
     @ViewBuilder
-    private func itemView(for item: BarItem) -> some View {
+    private func itemView(for item: BarItem, isFirst: Bool) -> some View {
         let options = display(item)
 
         // 【间距-3】单项内部三段之间的间距; 与 slotWidth 里补的余量是叠加关系。
@@ -143,6 +168,10 @@ struct MenuBarContentView: View {
                 valueView(for: item)
             }
         }
+        // 【间距-0】隔空加在 HStack 外面, 值文字仍然按槽位右对齐;
+        // 不能用 HStack 里的空白视图, 否则会多算一段 HStack 间距。
+        // 首个指标不加, 见 showsLeadingGap(for:isFirst:)。
+        .padding(.leading, showsLeadingGap(for: item, isFirst: isFirst) ? leadingGapWidth : 0)
     }
 
     /// 图表位: 普通指标画走势图; 内存可选方形饼图。
@@ -151,9 +180,9 @@ struct MenuBarContentView: View {
         let options = display(item)
 
         if item == .memoryPercent && options.pie {
-            // 内存饼图: 蓝=应用、橙=联动、紫=压缩、红=交换、灰=剩余(缓存+空闲)。
-            // 各片按数值比例分割, 画法见 Components.swift 的 MemoryPie;
-            // 保留底色与描边是为了看清方形的边界。
+            // 内存饼图: 模板图没有色相, 用灰度区分: 应用实心 / 联动 65% / 压缩 45% / 交换 85%;
+            // 空闲透明, 不填充。各片按数值比例分割, 画法见 Components.swift 的 MemoryPie。
+            // 外框与走势图同粗同色(primary, chartBorderWidth)。
             MemoryPie(app: Double(snapshot.memory.app),
                       wired: Double(snapshot.memory.wired),
                       compressed: Double(snapshot.memory.compressed),
@@ -164,15 +193,11 @@ struct MenuBarContentView: View {
                                        - snapshot.memory.compressed)))
                 // 图表位的实际尺寸(正方形, 见 chartSize)。
                 .frame(width: chartSize, height: chartSize)
-                .background(
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(Color.primary.opacity(0.10))
-                )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .stroke(Color.primary.opacity(0.35), lineWidth: 0.5)
+                    RoundedRectangle(cornerRadius: chartCornerRadius, style: .continuous)
+                        .strokeBorder(Color.primary, lineWidth: chartBorderWidth)
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: chartCornerRadius, style: .continuous))
         } else {
             // 走势图: 柱状阶梯 + 顶部「冖」形边框。
             // 每根柱子占满一个采样槽, 相邻柱子的高度差形成竖直台阶, 不用斜线连接。
@@ -184,10 +209,13 @@ struct MenuBarContentView: View {
                       color: .primary,
                       lineWidth: 1,
                       showsBars: true,
+                      barSlots: chartWindow,
                       cornerRadius: chartCornerRadius,
                       showsTopBorder: true,
                       borderWidth: chartBorderWidth,
-                      borderGap: chartBorderGap)
+                      borderGap: chartBorderGap,
+                      newestIndex: newestIndex(for: item),
+                      tickInterval: chartTickInterval)
                 .frame(width: chartSize, height: chartSize)
         }
     }
@@ -220,8 +248,8 @@ struct MenuBarContentView: View {
     ///      ↓4.6MB/s
     ///
     /// 【对齐-2】两行共用右边缘, 箭头紧贴数字(没有分列时的固定留白)。
-    /// 宽度由调用方的槽位(valueWidth)决定, 并已按最长的一整串定宽,
-    /// 因此这里的字号是固定的: 数值长短不会让两行变大变小。
+    /// 宽度由调用方的槽位(valueWidth)决定: 当前比最长串略窄, 但留了 10% 的
+    /// 自动缩放余量, 超宽的长数值只会轻微缩小, 不会截断。
     private func twoLineValues(up: Double, down: Double) -> some View {
         let upValue = MenuBarNumber.speed(up)
         let downValue = MenuBarNumber.speed(down)
@@ -232,10 +260,15 @@ struct MenuBarContentView: View {
         }
         // 两行字比单行数值小一点, 配合负行距才能塞进菜单栏高度。
         //
-        // ⚠️ 这里不能再加 minimumScaleFactor: 槽位已按最长串留够宽度, 再缩放只会
-        // 让每行按自己的字符数缩成不同字号(两行一大一小, 刷新时还会来回跳)。
+        // 槽位比最长串略窄, 这里留一个很克制的自动缩放兜底: 只有超出宽度的
+        // 那一行才会缩, 最多 10%(`999MB/s` 只需缩一点), 既不会出省略号,
+        // 也不会像之前 0.75 那样两行明显一大一小。
         .font(.custom("SFCompactText-Regular", size: 10))
         .lineLimit(1)
+        .minimumScaleFactor(0.9)
+        // ⚠️ 必须让两行按理想高度排版: 22pt 的槽位比两行自然高度略矮, 不加这句
+        // SwiftUI 会为了塞进高度把第一行压到 0.9, 结果短数值也变小。
+        .fixedSize(horizontal: false, vertical: true)
         // 在固定宽度的槽位里靠右排列, 保证两行右边缘对齐。
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
@@ -276,6 +309,12 @@ struct MenuBarContentView: View {
     /// 走势图只画最近若干个采样点(chartWindow), 在这里统一裁剪。
     private func chartValues(for item: BarItem) -> [Double] {
         Array((histories[item] ?? []).suffix(chartWindow))
+    }
+
+    /// 最新采样在全局时间轴上的序号。
+    private func newestIndex(for item: BarItem) -> Int {
+        if let anchor = historyAnchors[item] { return anchor }
+        return (histories[item]?.count ?? 0) - 1
     }
 
     /// 走势图的纵向缩放基准:

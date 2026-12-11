@@ -76,10 +76,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 SettingsWindowController.shared.present()
             }
         }
-        if arguments.contains("--debug-menu") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-                controller.debugOpenCoreMenu()
-            }
-        }
     }
 }

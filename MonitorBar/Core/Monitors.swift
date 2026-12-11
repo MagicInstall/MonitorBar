@@ -462,7 +462,19 @@ final class DiskMonitor {
         return (totalRead, totalWrite)
     }
 
+    /// 可用空间。
+    ///
+    /// 用 `volumeAvailableCapacityForImportantUsage`: 它包含 APFS 可清除空间(快照、缓存等),
+    /// 和访达「显示简介」、系统设置里的「可用」一致;
+    /// `systemFreeSize` 只是原始空闲块, 会比系统显示的可用容量小一大截。
     static func freeSpace() -> UInt64 {
+        let url = URL(fileURLWithPath: NSHomeDirectory())
+        if let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
+           let capacity = values.volumeAvailableCapacityForImportantUsage,
+           capacity > 0 {
+            return UInt64(capacity)
+        }
+
         let attributes = try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory())
         return (attributes?[.systemFreeSize] as? NSNumber)?.uint64Value ?? 0
     }

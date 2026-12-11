@@ -7,6 +7,7 @@
 
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 // MARK: - 通用
 
@@ -140,7 +141,8 @@ struct MenuBarSettingsView: View {
                 ForEach(Array(settings.orderedItems.enumerated()), id: \.element) { entry in
                     MenuBarItemRow(item: entry.element,
                                    isFirstHidden: entry.offset == settings.barItems.count
-                                       && settings.barItems.count < settings.orderedItems.count)
+                                       && settings.barItems.count < settings.orderedItems.count,
+                                   isFirstEnabled: settings.barItems.first == entry.element)
                         .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
                 }
                 .onMove { source, destination in
@@ -151,26 +153,31 @@ struct MenuBarSettingsView: View {
             }
 
             Section {
-                Toggle("右键菜单显示每个核心的使用率", isOn: $settings.showPerCoreMenu)
                 Text("菜单栏空间不足时, 系统会自动隐藏部分图标, 建议同时显示不超过 4 项。")
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } footer: {
-                Text("拖到上方自动勾选; 每行右侧可单独开关图标 / 图表 / 数值。")
-                    .font(.system(size: 10))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("每行右侧可单独设置 3pt 隔空、图标 / 图表 / 数值。")
+                    Text("最顶项没有左邻项, 隔空开关会隐藏。")
+                }
+                .font(.system(size: 10))
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .listStyle(.inset)
-        .frame(width: 380, height: 350)
+        .frame(width: 340, height: 500)
     }
 }
 
-/// 菜单栏设置里的一行: 勾选 + 名称 + 图标/图表/数值(以及内存的饼图)开关 + 拖动把手。
+/// 菜单栏设置里的一行: 勾选 + 名称 + 隔空/图标/图表/数值(以及内存的饼图)开关 + 拖动把手。
 struct MenuBarItemRow: View {
 
     let item: BarItem
     var isFirstHidden: Bool = false
+    /// 该项是否就是菜单栏最左边的第一个指标。
+    var isFirstEnabled: Bool = false
 
     @EnvironmentObject private var settings: AppSettings
 
@@ -204,10 +211,25 @@ struct MenuBarItemRow: View {
 
                 Spacer(minLength: 8)
 
-                optionButton(help: "显示图标", symbol: "photo", isOn: options.icon) {
+                // 隔空开关和内容开关放在一起, 顺序与菜单栏里的排布一致:
+                // 隔空 → 图标 → 图表 → (饼图) → 数值。
+                // 最顶项没有左侧相邻项, 隔空开关无意义; 隐藏它, 但保留等宽占位,
+                // 这样其它开关仍与下面各行对齐。
+                if isFirstEnabled {
+                    Color.clear
+                        .frame(width: 18, height: 20)
+                } else {
+                    optionButton(help: "在菜单栏中该项最前面留出 3pt 隔空",
+                                 symbol: "arrow.left.and.right",
+                                 isOn: options.leadingGap) {
+                        settings.toggle(\.leadingGap, for: item)
+                    }
+                }
+
+                optionButton(help: "显示图标", symbol: item.symbolName, isOn: options.icon) {
                     settings.toggle(\.icon, for: item)
                 }
-                optionButton(help: "显示图表", symbol: "chart.xyaxis.line", isOn: options.chart) {
+                optionButton(help: "显示图表", symbol: "chart.bar.xaxis", isOn: options.chart) {
                     settings.toggle(\.chart, for: item)
                 }
                 if item.supportsPie {
@@ -222,7 +244,8 @@ struct MenuBarItemRow: View {
                 Image(systemName: "line.3.horizontal")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.tertiary)
-                    .padding(.leading, 4)
+                    // 让整组开关往左收, 和拖动手柄之间留出明显的距离。
+                    .padding(.leading, 12)
                     .help("拖动调整顺序")
             }
             .padding(.vertical, 1)
@@ -245,6 +268,7 @@ struct MenuBarItemRow: View {
         }
         .buttonStyle(.plain)
         .help(help)
+        .accessibilityLabel(help)
     }
 }
 
@@ -260,6 +284,248 @@ struct DashedLine: View {
             .foregroundStyle(.secondary.opacity(0.55))
         }
         .frame(height: 1)
+    }
+}
+
+// MARK: - 仪表板
+
+/// 左键仪表板的内容设置。
+///
+/// 像系统小组件一样用格子展示所有卡片: 点格子开关, 格子里的「整宽 / 半宽」控制宽度,
+/// 拖动格子调整顺序。
+struct PanelSettingsView: View {
+
+    @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var monitor: SystemMonitor
+
+    @State private var dragging: PanelCard?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 10) {
+                    // 已显示部分与仪表板的排布完全一致:
+                    // 整宽卡片独占一行, 两个半宽卡片并排。
+                    ForEach(enabledRows, id: \.self) { row in
+                        cardRow(row)
+                    }
+
+                    if !settings.hiddenPanelCards.isEmpty {
+                        VStack(alignment: .leading, spacing: 3) {
+                            DashedLine()
+                            Text("未显示 · 拖到上方即启用")
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.top, 4)
+
+                        ForEach(hiddenRows, id: \.self) { row in
+                            cardRow(row)
+                        }
+                    }
+                }
+                .padding(12)
+            }
+
+            Divider()
+
+            Text("点格子开关卡片; 格子里的「整宽 / 半宽」控制宽度; 拖动格子调整顺序。")
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+        }
+        .frame(width: 340, height: 460)
+    }
+
+    /// 已显示 / 未显示的卡片各自按仪表板的规则分行。
+    private var enabledRows: [[PanelCard]] { rows(for: settings.panelCards) }
+    private var hiddenRows: [[PanelCard]] { rows(for: settings.hiddenPanelCards) }
+
+    /// 与仪表板相同的分行逻辑: 整宽独占一行, 相邻两个半宽并排。
+    private func rows(for cards: [PanelCard]) -> [[PanelCard]] {
+        var rows: [[PanelCard]] = []
+        var pendingHalf: PanelCard?
+
+        for card in cards {
+            if settings.isPanelCardHalfWidth(card) {
+                if let first = pendingHalf {
+                    rows.append([first, card])
+                    pendingHalf = nil
+                } else {
+                    pendingHalf = card
+                }
+            } else {
+                if let first = pendingHalf {
+                    rows.append([first])
+                    pendingHalf = nil
+                }
+                rows.append([card])
+            }
+        }
+        if let pendingHalf { rows.append([pendingHalf]) }
+        return rows
+    }
+
+    @ViewBuilder
+    private func cardRow(_ row: [PanelCard]) -> some View {
+        if row.count == 2 {
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(row) { card in
+                    tile(for: card)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        } else if let card = row.first {
+            if settings.isPanelCardHalfWidth(card) {
+                // 与仪表板一致: 落单的半宽卡片保留半宽, 右侧留空。
+                HStack(alignment: .top, spacing: 10) {
+                    tile(for: card)
+                        .frame(maxWidth: .infinity)
+                    Color.clear
+                        .frame(maxWidth: .infinity)
+                }
+            } else {
+                tile(for: card)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func tile(for card: PanelCard) -> some View {
+        PanelCardTile(card: card, availability: availability(for: card))
+            .onDrag {
+                dragging = card
+                return NSItemProvider(object: card.rawValue as NSString)
+            }
+            .onDrop(of: [.text],
+                    delegate: PanelCardDropDelegate(target: card,
+                                                    dragging: $dragging,
+                                                    settings: settings))
+    }
+
+    /// 本机不具备对应硬件时, 在格子里给出提示; 卡片本身仍保留。
+    private func availability(for card: PanelCard) -> String? {
+        switch card {
+        case .fan where monitor.snapshot.fans.isEmpty:
+            return "本机无风扇"
+        case .power where monitor.snapshot.power.systemWatts == nil:
+            return "本机不可用"
+        default:
+            return nil
+        }
+    }
+}
+
+/// 一个小组件式的卡片格子: 图标 + 名称 + 说明 + 整宽/半宽两档。
+struct PanelCardTile: View {
+
+    let card: PanelCard
+    var availability: String? = nil
+
+    @EnvironmentObject private var settings: AppSettings
+
+    private var isEnabled: Bool { settings.isPanelCardEnabled(card) }
+    private var isHalfWidth: Bool { settings.isPanelCardHalfWidth(card) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            // 点标题/说明这块开关卡片; 下面的宽度按钮是独立控件,
+            // 放在点击区域之外, 免得点「半宽」时把卡片一起关掉。
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 5) {
+                    Image(systemName: card.symbolName)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(isEnabled ? Color.accentColor : Color.secondary)
+                    Text(card.title)
+                        .font(.system(size: 12, weight: .semibold))
+                    Spacer(minLength: 4)
+                    Image(systemName: isEnabled ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 12))
+                        .foregroundStyle(isEnabled ? Color.accentColor : Color.secondary.opacity(0.45))
+                }
+
+                Text(availability ?? caption)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { settings.setPanelCardEnabled(card, !isEnabled) }
+
+            HStack(spacing: 4) {
+                sizeButton("整宽", selected: !isHalfWidth)
+                sizeButton("半宽", selected: isHalfWidth)
+            }
+        }
+        .padding(9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(isEnabled
+                      ? Color.accentColor.opacity(0.10)
+                      : Color(nsColor: .controlBackgroundColor).opacity(0.45))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(isEnabled ? Color.accentColor.opacity(0.55) : Color.primary.opacity(0.10),
+                              lineWidth: 1)
+        )
+        .opacity(isEnabled ? 1 : 0.62)
+        .help(isEnabled ? "点击标题可隐藏这张卡片" : "点击标题可显示这张卡片")
+    }
+
+    /// 格子里的宽度档位。
+    private func sizeButton(_ title: String, selected: Bool) -> some View {
+        Button {
+            settings.setPanelCardHalfWidth(card, title == "半宽")
+        } label: {
+            Text(title)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                .frame(width: 56)
+                .padding(.vertical, 3)
+                .background(
+                    Capsule()
+                        .fill(selected ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.05))
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 没有硬件提示时显示的简介。
+    private var caption: String {
+        switch card {
+        case .cpu: return "总占用 · 每核负载"
+        case .memory: return "占用 · 压力 · 明细"
+        case .network: return "上下行速率 · 走势"
+        case .disk: return "读写速率 · 容量"
+        case .thermal: return "CPU / GPU / 电池"
+        case .fan: return "风扇转速"
+        case .power: return "整机功耗"
+        }
+    }
+}
+
+/// 拖动格子时, 把卡片放到目标格子之前。
+private struct PanelCardDropDelegate: DropDelegate {
+
+    let target: PanelCard
+    @Binding var dragging: PanelCard?
+    let settings: AppSettings
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        defer { dragging = nil }
+        guard let card = dragging, card != target else { return false }
+        settings.movePanelCard(card, before: target)
+        return true
     }
 }
 
@@ -303,7 +569,7 @@ struct SensorSettingsView: View {
             .padding(.top, 12)
 
             List {
-                Section("勾选后显示在监控面板中") {
+                Section("勾选后显示在仪表板中") {
                     ForEach(filtered) { reading in
                         Toggle(isOn: Binding(get: { settings.pinnedSensors.contains(reading.key) },
                                              set: { pinned in

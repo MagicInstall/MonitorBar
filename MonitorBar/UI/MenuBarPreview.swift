@@ -62,12 +62,12 @@ extension Snapshot {
         var memory = MemorySample()
         memory.total = 17_179_869_184        // 物理内存总量
         memory.used = 11_811_069_952         // 已用内存(决定百分比)
-        memory.app = 5_921_000_000           // 饼图: 蓝
-        memory.wired = 2_581_000_000         // 饼图: 橙
-        memory.compressed = 3_309_000_000    // 饼图: 紫
+        memory.app = 5_921_000_000           // 饼图: 实心(100%)
+        memory.wired = 2_581_000_000         // 饼图: 65% 灰
+        memory.compressed = 3_309_000_000    // 饼图: 45% 灰
         memory.cached = 4_900_000_000
-        memory.free = 300_000_000            // 注意: 饼图灰色片用的是 total-app-wired-compressed, 不是这个字段
-        memory.swapUsed = 1_670_000_000      // 饼图: 红
+        memory.free = 300_000_000            // 注意: 饼图透明片用的是 total-app-wired-compressed, 不是这个字段
+        memory.swapUsed = 1_670_000_000      // 饼图: 85% 灰
         memory.swapTotal = 3_220_000_000
         memory.pressureLevel = 1
         snapshot.memory = memory

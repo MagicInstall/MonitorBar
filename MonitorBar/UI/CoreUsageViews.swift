@@ -2,7 +2,7 @@
 //  CoreUsageViews.swift
 //  MonitorBar
 //
-//  每个 CPU 核心的使用率显示。面板与右键菜单共用同一套视图。
+//  每个 CPU 核心的使用率显示, 用于仪表板的 CPU 卡片。
 //
 
 import SwiftUI
@@ -46,9 +46,17 @@ struct CoreGrid: View {
     private let columns = [GridItem(.flexible(), spacing: 12),
                            GridItem(.flexible(), spacing: 12)]
 
+    /// 显示顺序: 性能核(P)在前, 能效核(E)在后。
+    ///
+    /// 系统给出的核心顺序是 E 在前, 但面板里更关心性能核的负载;
+    /// 同类核心内部保持原有顺序(P1/P2… 或 E1/E2…)。
+    private var orderedCores: [CPUCore] {
+        cores.filter { $0.kind == .performance } + cores.filter { $0.kind == .efficiency }
+    }
+
     var body: some View {
         LazyVGrid(columns: columns, alignment: .leading, spacing: 5) {
-            ForEach(cores) { core in
+            ForEach(orderedCores) { core in
                 CoreUsageRow(core: core, compact: true)
             }
         }
