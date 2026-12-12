@@ -146,11 +146,12 @@ final class UpdateChecker: ObservableObject {
     /// 更新源: 仓库的最新 release
     static let feedURL = URL(string: "https://api.github.com/repos/MagicInstall/MonitorBar/releases/latest")!
 
-    /// 上次成功检查的时间(秒)。用于节流后台检查, 避免每次启动都发请求。
+    /// 上次自动检查的时间(秒)。成功或失败都算一次, 用于按天节流;
+    /// 手动检查不受它限制。
     private static let lastCheckKey = "update.lastCheckAt"
 
-    /// 后台检查的最小间隔。
-    static let staleInterval: TimeInterval = 6 * 60 * 60
+    /// 后台检查的最小间隔: 每天最多一次。
+    static let staleInterval: TimeInterval = 24 * 60 * 60
 
     @Published private(set) var phase: Phase = .idle
 
@@ -166,10 +167,26 @@ final class UpdateChecker: ObservableObject {
 
     // MARK: 检查
 
+    /// 手动检查: 失败时把原因显示在关于页上。
     func check() async {
+        await run(silent: false)
+    }
+
+    /// 后台检查: 不看节流, 但失败保持安静。
+    ///
+    /// 启动时用它 —— 每次重启都想知道有没有新版本, 但启动失败(比如刚开机没网)
+    /// 不应该把「检查失败」直接摆在关于页上。
+    func checkSilently() async {
+        await run(silent: true)
+    }
+
+    private func run(silent: Bool) async {
         guard !isBusy else { return }
+        let previous = phase
         isBusy = true
         phase = .checking
+        // 记一次尝试: 失败也计入, 免得网络不通时被反复触发
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastCheckKey)
         defer { isBusy = false }
 
         do {
@@ -187,34 +204,31 @@ final class UpdateChecker: ObservableObject {
             } else {
                 phase = .upToDate
             }
-            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastCheckKey)
         } catch {
-            phase = .failed(Self.describe(error))
+            if silent {
+                // 之前发现过的新版本不能被一次网络抖动抹掉
+                if case .available = previous {
+                    phase = previous
+                } else {
+                    phase = .idle
+                }
+            } else {
+                phase = .failed(Self.describe(error))
+            }
         }
     }
 
-    /// 节流的后台检查: 启动时、打开仪表板时各调一次, 距上次成功不足
-    /// `staleInterval` 就直接返回, 不发请求。
+    /// 节流的后台检查: 打开仪表板时、每日定时器各调一次, 距上次检查不足
+    /// `staleInterval`(默认一天) 就直接返回, 不发请求。
     ///
-    /// 与手动检查的区别是**失败保持安静**: 面板上没有地方展示错误,
-    /// 失败时退回闲置状态; 但若之前已经发现过新版本, 保留那条提示,
-    /// 不能因为一次网络抖动就把「有新版本」抹掉。
+    /// 启动时不走这里 —— 每次启动都无条件检查一次(见 `checkSilently`)。
     func checkIfStale(maxAge: TimeInterval = UpdateChecker.staleInterval) async {
         guard !isBusy else { return }
 
         let last = UserDefaults.standard.double(forKey: Self.lastCheckKey)
         if last > 0, Date().timeIntervalSince1970 - last < maxAge { return }
 
-        let previous = phase
-        await check()
-
-        if case .failed = phase {
-            if case .available = previous {
-                phase = previous
-            } else {
-                phase = .idle
-            }
-        }
+        await checkSilently()
     }
 
     // MARK: 下载
@@ -339,6 +353,13 @@ final class UpdateChecker: ObservableObject {
             return "更新信息格式无法识别"
         }
         return "检查失败"
+    }
+
+    /// 距离下一次自动检查还剩多久(秒), 至少 60 秒, 避免刚查完就再次触发。
+    var timeUntilNextCheck: TimeInterval {
+        let last = UserDefaults.standard.double(forKey: Self.lastCheckKey)
+        guard last > 0 else { return Self.staleInterval }
+        return max(60, last + Self.staleInterval - Date().timeIntervalSince1970)
     }
 
     /// 调试用的一行摘要

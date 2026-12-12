@@ -619,6 +619,9 @@ struct AboutView: View {
 
     @EnvironmentObject private var updater: UpdateChecker
 
+    /// 进入关于页时把键盘焦点放在「检查更新」上
+    @FocusState private var checkButtonFocused: Bool
+
     var body: some View {
         VStack(spacing: 8) {
             Image(systemName: "gauge.with.dots.needle.67percent")
@@ -649,28 +652,45 @@ struct AboutView: View {
                 .padding(.bottom, 16)
         }
         .frame(width: 380, height: 272)
+        .defaultFocus($checkButtonFocused, true)
+        .onAppear {
+            // 页面出现时窗口可能还不是 key window, 让一步再抢焦点
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                checkButtonFocused = true
+            }
+        }
     }
 
     // MARK: 底部: 检查更新
 
-    /// 状态文字在左、操作按钮在右; 只让状态文字换行, 按钮位置始终稳定。
+    /// 状态文字在左、操作按钮在右; 闲置时没有状态文字, 按钮居中。
     private var updateRow: some View {
         VStack(spacing: 10) {
             Divider()
                 .padding(.horizontal, 30)
 
-            HStack(spacing: 8) {
-                statusLabel
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+            if updater.phase == .idle {
+                // 两侧等宽 Spacer, 按钮自然落在中间
+                HStack {
+                    Spacer(minLength: 30)
+                    actionButton
+                    Spacer(minLength: 30)
+                }
+                .frame(maxWidth: .infinity)
+            } else {
+                HStack(spacing: 8) {
+                    statusLabel
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
 
-                Spacer(minLength: 8)
+                    Spacer(minLength: 8)
 
-                actionButton
+                    actionButton
+                }
+                .padding(.horizontal, 30)
             }
-            .padding(.horizontal, 30)
         }
         .animation(.easeInOut(duration: 0.18), value: updater.phase)
     }
@@ -679,7 +699,8 @@ struct AboutView: View {
     private var statusLabel: some View {
         switch updater.phase {
         case .idle:
-            Text("从 GitHub Releases 获取最新版本")
+            // 闲置时不显示提示文案, 只留右侧的「检查更新」按钮
+            EmptyView()
 
         case .checking:
             HStack(spacing: 6) {
@@ -785,6 +806,7 @@ struct AboutView: View {
         default:
             Button("检查更新") { Task { await updater.check() } }
                 .controlSize(.small)
+                .focused($checkButtonFocused)
         }
     }
 }
