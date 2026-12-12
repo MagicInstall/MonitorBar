@@ -619,8 +619,15 @@ struct AboutView: View {
 
     @EnvironmentObject private var updater: UpdateChecker
 
-    /// 进入关于页时把键盘焦点放在「检查更新」上
-    @FocusState private var checkButtonFocused: Bool
+    /// 关于页的主操作: 焦点跟着它走
+    ///
+    /// 没有更新时是「检查更新」, 有更新时是「下载更新」——进页面就能直接回车执行
+    /// 当前最该做的事, 不用先 Tab 过去。
+    private enum FocusTarget: Hashable {
+        case primaryAction
+    }
+
+    @FocusState private var focusedControl: FocusTarget?
 
     var body: some View {
         VStack(spacing: 8) {
@@ -652,12 +659,20 @@ struct AboutView: View {
                 .padding(.bottom, 16)
         }
         .frame(width: 380, height: 272)
-        .defaultFocus($checkButtonFocused, true)
-        .onAppear {
-            // 页面出现时窗口可能还不是 key window, 让一步再抢焦点
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                checkButtonFocused = true
-            }
+        .defaultFocus($focusedControl, .primaryAction)
+        .onAppear { focusPrimaryAction() }
+        // 检查结束、状态由「检查中」变成「有更新」时, 主操作会换成另一个按钮,
+        // 需要重新把焦点给它
+        .onChange(of: updater.phase) { _, _ in focusPrimaryAction() }
+    }
+
+    /// 把焦点交给当前状态的主操作。
+    ///
+    /// 页面刚出现时窗口可能还不是 key window, 让一步再抢;
+    /// 状态切换后按钮是新视图, 也要重新给一次。
+    private func focusPrimaryAction() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            focusedControl = .primaryAction
         }
     }
 
@@ -776,9 +791,12 @@ struct AboutView: View {
             HStack(spacing: 6) {
                 Button("说明") { updater.openReleasePage(release) }
                     .controlSize(.small)
-                Button("下载更新") { Task { await updater.download(release) } }
+                Button(updater.hasStagedUpdate ? "安装更新" : "下载更新") {
+                    Task { await updater.download(release) }
+                }
                     .controlSize(.small)
                     .buttonStyle(.borderedProminent)
+                    .focused($focusedControl, equals: .primaryAction)
             }
 
         case .readyToInstall:
@@ -788,6 +806,7 @@ struct AboutView: View {
                 Button("重启并安装") { updater.installNow() }
                     .controlSize(.small)
                     .buttonStyle(.borderedProminent)
+                    .focused($focusedControl, equals: .primaryAction)
             }
 
         case .installing:
@@ -798,15 +817,17 @@ struct AboutView: View {
         case .failed:
             Button("重试") { Task { await updater.check() } }
                 .controlSize(.small)
+                .focused($focusedControl, equals: .primaryAction)
 
         case .downloaded:
             Button("重新检查") { Task { await updater.check() } }
                 .controlSize(.small)
+                .focused($focusedControl, equals: .primaryAction)
 
         default:
             Button("检查更新") { Task { await updater.check() } }
                 .controlSize(.small)
-                .focused($checkButtonFocused)
+                .focused($focusedControl, equals: .primaryAction)
         }
     }
 }

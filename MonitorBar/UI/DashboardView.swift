@@ -534,7 +534,9 @@ struct DashboardView: View {
     /// 避免在菜单栏弹窗里塞进下载进度、失败重试这些需要展开讨论的状态。
     @ViewBuilder
     private var updateBanner: some View {
-        if case .available(let release) = updater.phase {
+        // 用「已知有更新」而不是「当前状态是 available」: 下载中、已就绪、
+        // 或者用户点了「稍后」, 提示都应该继续挂着, 直到真的装上新版本
+        if let release = updater.pendingUpdate {
             Button {
                 SettingsWindowController.shared.present(page: .about)
             } label: {

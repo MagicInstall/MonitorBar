@@ -155,8 +155,27 @@ final class UpdateChecker: ObservableObject {
 
     @Published private(set) var phase: Phase = .idle
 
+    /// 已知存在的新版本。
+    ///
+    /// 与 `phase` 分离: phase 表示「当前进行到哪一步」(检查中/下载中/已就绪),
+    /// 这个值表示「确实有一个没装的新版本」。用户真正升级前一直保留 ——
+    /// 下载中、已就绪、甚至下载失败, 都不该让仪表板的更新提示消失。
+    @Published private(set) var pendingUpdate: UpdateRelease?
+
     private let session: URLSession
     private var isBusy = false
+
+    /// 已解包并校验通过、还没安装的新版本。
+    ///
+    /// 用户点「稍后」时保留它, 再次点主按钮就无需重新下载。
+    /// 只存在内存里: 重启后由 `UpdateInstaller.cleanStaleStaging()` 清掉残留。
+    private var stagedBundle: URL?
+
+    /// 是否已经有下载好的更新可以直接安装
+    var hasStagedUpdate: Bool {
+        guard let staged = stagedBundle else { return false }
+        return FileManager.default.fileExists(atPath: staged.path)
+    }
 
     private init() {
         let configuration = URLSessionConfiguration.ephemeral
@@ -201,17 +220,15 @@ final class UpdateChecker: ObservableObject {
 
             if VersionNumber.isNewer(release.version, than: AppVersion.short) {
                 phase = .available(release)
+                pendingUpdate = release
             } else {
                 phase = .upToDate
+                pendingUpdate = nil
             }
         } catch {
             if silent {
-                // 之前发现过的新版本不能被一次网络抖动抹掉
-                if case .available = previous {
-                    phase = previous
-                } else {
-                    phase = .idle
-                }
+                // 回到检查前的状态: 已发现的新版本、已下载好的更新都不能被一次网络抖动抹掉
+                phase = previous
             } else {
                 phase = .failed(Self.describe(error))
             }
@@ -240,6 +257,12 @@ final class UpdateChecker: ObservableObject {
     func download(_ release: UpdateRelease) async {
         guard !isBusy else { return }
 
+        // 之前点过「稍后」: 新版本还在磁盘上, 直接用, 不重复下载
+        if hasStagedUpdate, let staged = stagedBundle {
+            phase = .readyToInstall(staged)
+            return
+        }
+
         isBusy = true
         phase = .downloading
         defer { isBusy = false }
@@ -249,6 +272,7 @@ final class UpdateChecker: ObservableObject {
                 let (temporary, response) = try await session.download(from: archive.browserDownloadURL)
                 try Self.validate(response)
                 let staged = try UpdateInstaller.stage(zip: temporary)
+                stagedBundle = staged
                 phase = .readyToInstall(staged)
             } catch {
                 phase = .failed(Self.describe(error))
@@ -290,10 +314,14 @@ final class UpdateChecker: ObservableObject {
         }
     }
 
-    /// 放弃本次更新(保留已解包的新版本, 下次检查会重新下载覆盖)
+    /// 推迟安装: 状态退回「有新版本」, 但**不删**已解包的新版本 ——
+    /// 再点主按钮时直接进入待安装状态, 不用重新下载一遍。
+    /// 「有更新」这件事同样继续保留, 直到用户真正升级。
     func dismissReadyUpdate() {
-        if case .readyToInstall(let staged) = phase {
-            try? FileManager.default.removeItem(at: staged.deletingLastPathComponent())
+        guard case .readyToInstall = phase else { return }
+        if let pending = pendingUpdate {
+            phase = .available(pending)
+        } else {
             phase = .idle
         }
     }
@@ -369,7 +397,7 @@ final class UpdateChecker: ObservableObject {
         case .checking: return "checking"
         case .upToDate: return "upToDate current=\(AppVersion.display)"
         case .available(let release):
-            return "available \(release.version) dmg=\(release.diskImage?.name ?? "无") url=\(release.htmlURL)"
+            return "available \(release.version) staged=\(hasStagedUpdate) dmg=\(release.diskImage?.name ?? "无")"
         case .downloading: return "downloading"
         case .readyToInstall(let url): return "readyToInstall \(url.path)"
         case .installing: return "installing"

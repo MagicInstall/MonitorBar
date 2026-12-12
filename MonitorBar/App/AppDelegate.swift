@@ -109,6 +109,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if arguments.contains("--debug-update-check") {
             Task { @MainActor in
                 await UpdateChecker.shared.check()
+                // 启动时的后台检查可能正占着 isBusy, 等它落定再读结果,
+                // 否则会打印出中间态 "checking"
+                while case .checking = UpdateChecker.shared.phase {
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                }
                 print("UPDATE-STATE: \(UpdateChecker.shared.debugSummary)")
                 fflush(stdout)
                 exit(0)
