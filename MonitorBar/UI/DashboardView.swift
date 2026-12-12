@@ -11,6 +11,7 @@ struct DashboardView: View {
 
     @EnvironmentObject private var monitor: SystemMonitor
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var updater: UpdateChecker
 
     /// 是否是独立窗口里的仪表板(而不是菜单栏弹出的面板)。
     var isDetached: Bool = false
@@ -23,6 +24,9 @@ struct DashboardView: View {
 
     /// 卡片区内容的自然高度(含 10pt 内边距), 由 `cards` 里的 GeometryReader 量出。
     @State private var contentHeight: CGFloat = 0
+
+    /// 鼠标是否停在更新提示上(只影响底色深浅)。
+    @State private var bannerHovering = false
 
     /// 面板宽度, 弹窗容器与视图共用。
     static let panelWidth: CGFloat = 348
@@ -45,6 +49,7 @@ struct DashboardView: View {
                 cards
             }
             .frame(height: scrollHeight)
+            updateBanner
             Divider()
             footer
         }
@@ -518,6 +523,50 @@ struct DashboardView: View {
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
             }
+        }
+    }
+
+    // MARK: 更新提示
+
+    /// 发现新版本时, 在卡片区与底栏之间插入一条可点击的提示。
+    ///
+    /// 只做「告知 + 入口」, 真正的更新说明、下载与重启安装都在「设置 › 关于」,
+    /// 避免在菜单栏弹窗里塞进下载进度、失败重试这些需要展开讨论的状态。
+    @ViewBuilder
+    private var updateBanner: some View {
+        if case .available(let release) = updater.phase {
+            Button {
+                SettingsWindowController.shared.present(page: .about)
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .foregroundStyle(.tint)
+
+                    Text("新版本 \(release.version) 可用")
+                        .lineLimit(1)
+
+                    Spacer(minLength: 6)
+
+                    Text("查看")
+                        .foregroundStyle(.secondary)
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .font(.system(size: 11))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                // 整条都能点, 不只是文字
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .background(Color.accentColor.opacity(bannerHovering ? 0.15 : 0.07))
+            .onHover { bannerHovering = $0 }
+            .help("打开「设置 › 关于」查看并安装更新")
+            .accessibilityLabel("有新版本 \(release.version), 点击打开关于页")
+            .transition(.opacity)
         }
     }
 

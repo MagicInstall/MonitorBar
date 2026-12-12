@@ -47,6 +47,7 @@ final class DashboardWindowController: NSWindowController, NSWindowDelegate {
                                  })
             .environmentObject(AppSettings.shared)
             .environmentObject(SystemMonitor.shared)
+            .environmentObject(UpdateChecker.shared)
 
         window?.contentViewController = NSHostingController(rootView: root)
 

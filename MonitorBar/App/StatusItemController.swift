@@ -56,6 +56,7 @@ final class StatusItemController: NSObject {
         })
         .environmentObject(settings)
         .environmentObject(monitor)
+        .environmentObject(UpdateChecker.shared)
         let controller = NSHostingController(rootView: root)
         controller.view.frame = NSRect(x: 0, y: 0, width: DashboardView.panelWidth, height: panelHeight)
         controller.preferredContentSize = NSSize(width: DashboardView.panelWidth, height: panelHeight)
@@ -287,6 +288,9 @@ final class StatusItemController: NSObject {
         }
         popover.contentViewController?.view.window?.makeKey()
         NSApp.activate(ignoringOtherApps: true)
+
+        // 打开面板时顺手看一眼更新(节流, 6 小时内不重复请求)
+        Task { await UpdateChecker.shared.checkIfStale() }
     }
 
     // MARK: - 调试
