@@ -146,6 +146,12 @@ final class UpdateChecker: ObservableObject {
     /// 更新源: 仓库的最新 release
     static let feedURL = URL(string: "https://api.github.com/repos/MagicInstall/MonitorBar/releases/latest")!
 
+    /// 上次成功检查的时间(秒)。用于节流后台检查, 避免每次启动都发请求。
+    private static let lastCheckKey = "update.lastCheckAt"
+
+    /// 后台检查的最小间隔。
+    static let staleInterval: TimeInterval = 6 * 60 * 60
+
     @Published private(set) var phase: Phase = .idle
 
     private let session: URLSession
@@ -181,8 +187,33 @@ final class UpdateChecker: ObservableObject {
             } else {
                 phase = .upToDate
             }
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastCheckKey)
         } catch {
             phase = .failed(Self.describe(error))
+        }
+    }
+
+    /// 节流的后台检查: 启动时、打开仪表板时各调一次, 距上次成功不足
+    /// `staleInterval` 就直接返回, 不发请求。
+    ///
+    /// 与手动检查的区别是**失败保持安静**: 面板上没有地方展示错误,
+    /// 失败时退回闲置状态; 但若之前已经发现过新版本, 保留那条提示,
+    /// 不能因为一次网络抖动就把「有新版本」抹掉。
+    func checkIfStale(maxAge: TimeInterval = UpdateChecker.staleInterval) async {
+        guard !isBusy else { return }
+
+        let last = UserDefaults.standard.double(forKey: Self.lastCheckKey)
+        if last > 0, Date().timeIntervalSince1970 - last < maxAge { return }
+
+        let previous = phase
+        await check()
+
+        if case .failed = phase {
+            if case .available = previous {
+                phase = previous
+            } else {
+                phase = .idle
+            }
         }
     }
 

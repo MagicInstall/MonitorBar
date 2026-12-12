@@ -26,6 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         registerSleepWake()
         UpdateInstaller.cleanStaleStaging()
+        // 启动时安静地看一眼有没有新版本(节流, 失败不打扰), 供仪表板提示条使用
+        Task { await UpdateChecker.shared.checkIfStale() }
         handleDebugArguments(controller)
     }
 
