@@ -24,15 +24,15 @@ enum LoginItem {
     static var statusDescription: String {
         switch SMAppService.mainApp.status {
         case .enabled:
-            return "已启用"
+            return L.t("login.enabled")
         case .requiresApproval:
-            return "等待在「系统设置 › 通用 › 登录项」中批准"
+            return L.t("login.requiresApproval")
         case .notRegistered:
-            return "未启用"
+            return L.t("login.disabled")
         case .notFound:
-            return "尚未注册(请把 App 放到「应用程序」文件夹后重新打开再试)"
+            return L.t("login.notFound")
         @unknown default:
-            return "未知状态"
+            return L.t("login.unknown")
         }
     }
 

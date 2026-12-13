@@ -28,12 +28,12 @@ enum UpdateInstaller {
         var errorDescription: String? {
             switch self {
             case .notReplaceable(let reason): return reason
-            case .badArchive: return "更新包已损坏"
-            case .bundleNotFound: return "更新包里没有 App"
-            case .identityMismatch(let id): return "应用标识不符(\(id))"
-            case .versionNotNewer(let version): return "更新包版本不高于当前版本(\(version))"
-            case .signatureInvalid(let reason): return "更新包签名校验失败(\(reason))"
-            case .stagingFailed(let reason): return "无法写入安装位置(\(reason))"
+            case .badArchive: return L.t("installer.error.badArchive")
+            case .bundleNotFound: return L.t("installer.error.bundleNotFound")
+            case .identityMismatch(let id): return L.f("installer.error.identityMismatchFormat", id)
+            case .versionNotNewer(let version): return L.f("installer.error.versionNotNewerFormat", version)
+            case .signatureInvalid(let reason): return L.f("installer.error.signatureInvalidFormat", reason)
+            case .stagingFailed(let reason): return L.f("installer.error.stagingFailedFormat", reason)
             }
         }
     }
@@ -47,15 +47,15 @@ enum UpdateInstaller {
         let path = bundle.path
 
         if path.hasPrefix("/Volumes/") {
-            return "正在从磁盘映像运行, 请先拖进应用程序"
+            return L.t("installer.blocker.readOnlyVolume")
         }
         if path.contains("/DerivedData/") {
-            return "正在从 Xcode 构建目录运行"
+            return L.t("installer.blocker.derivedData")
         }
 
         let parent = bundle.deletingLastPathComponent()
         guard FileManager.default.isWritableFile(atPath: parent.path) else {
-            return "没有写入「\(parent.lastPathComponent)」的权限"
+            return L.f("installer.blocker.noWriteFormat", parent.lastPathComponent)
         }
         return nil
     }
@@ -152,7 +152,7 @@ enum UpdateInstaller {
         do {
             try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle.path])
         } catch {
-            throw InstallError.signatureInvalid("codesign --verify 未通过")
+            throw InstallError.signatureInvalid(L.t("installer.error.codesignFailed"))
         }
     }
 
@@ -226,7 +226,7 @@ enum UpdateInstaller {
         try process.run()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
-            throw InstallError.stagingFailed("\(launchPath) 退出码 \(process.terminationStatus)")
+            throw InstallError.stagingFailed(L.f("installer.error.exitCodeFormat", launchPath, process.terminationStatus))
         }
     }
 }

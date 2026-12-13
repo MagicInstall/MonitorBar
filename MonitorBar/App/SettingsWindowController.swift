@@ -23,11 +23,11 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
 
         var title: String {
             switch self {
-            case .general: return "通用"
-            case .menuBar: return "菜单栏"
-            case .dashboard: return "仪表板"
-            case .sensors: return "传感器"
-            case .about: return "关于"
+            case .general: return L.t("settings.page.general")
+            case .menuBar: return L.t("settings.page.menuBar")
+            case .dashboard: return L.t("settings.page.dashboard")
+            case .sensors: return L.t("settings.page.sensors")
+            case .about: return L.t("settings.page.about")
             }
         }
 
@@ -48,10 +48,10 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
         /// 每页内容尺寸
         var contentSize: NSSize {
             switch self {
-            case .general: return NSSize(width: 380, height: 350)
-            case .menuBar: return NSSize(width: 340, height: 500)
-            case .dashboard: return NSSize(width: 340, height: 460)
-            case .sensors: return NSSize(width: 340, height: 520)
+            case .general: return NSSize(width: 380, height: 420)
+            case .menuBar: return NSSize(width: 380, height: 530)
+            case .dashboard: return NSSize(width: 380, height: 570)
+            case .sensors: return NSSize(width: 380, height: 520)
             case .about: return NSSize(width: 380, height: 272)
             }
         }
@@ -82,7 +82,7 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
                               styleMask: [.titled, .closable],
                               backing: .buffered,
                               defer: false)
-        window.title = "MonitorBar 设置"
+        window.title = L.t("settings.window.title")
         window.isReleasedWhenClosed = false
         window.toolbarStyle = .preference
 

@@ -195,6 +195,12 @@ final class StatusItemController: NSObject {
             .cpuTemperature: monitor.cpuTemperatureHistory.values,
             .gpuTemperature: monitor.gpuTemperatureHistory.values,
             .fanSpeed: monitor.fanHistory.values,
+            .cpuGpuTemperature: monitor.cpuTemperatureHistory.values,
+            .cpuCoreUsage: monitor.performanceHistory.values,
+            .diskCapacity: monitor.diskUsedHistory.values,
+            .cpuUsageTemperature: monitor.cpuHistory.values,
+            .cpuTemperatureFan: monitor.cpuTemperatureHistory.values,
+            .powerFan: monitor.powerHistory.values,
         ]
 
         // 每项最新采样的全局序号, 供走势图绘制时间刻度(刻度随采样左移)。
@@ -206,6 +212,30 @@ final class StatusItemController: NSObject {
             .cpuTemperature: monitor.cpuTemperatureHistory.totalAppended - 1,
             .gpuTemperature: monitor.gpuTemperatureHistory.totalAppended - 1,
             .fanSpeed: monitor.fanHistory.totalAppended - 1,
+            .cpuGpuTemperature: monitor.cpuTemperatureHistory.totalAppended - 1,
+            .cpuCoreUsage: monitor.performanceHistory.totalAppended - 1,
+            .diskCapacity: monitor.diskUsedHistory.totalAppended - 1,
+            .cpuUsageTemperature: monitor.cpuHistory.totalAppended - 1,
+            .cpuTemperatureFan: monitor.cpuTemperatureHistory.totalAppended - 1,
+            .powerFan: monitor.powerHistory.totalAppended - 1,
+        ]
+
+        // 成对指标的第二根柱状图: 顺序与两行数值一致(左图/右图)。
+        let secondaryHistories: [BarItem: [Double]] = [
+            .cpuGpuTemperature: monitor.gpuTemperatureHistory.values,
+            .cpuCoreUsage: monitor.efficiencyHistory.values,
+            .diskCapacity: monitor.diskFreeHistory.values,
+            .cpuUsageTemperature: monitor.cpuTemperatureHistory.values,
+            .cpuTemperatureFan: monitor.fanHistory.values,
+            .powerFan: monitor.fanHistory.values,
+        ]
+        let secondaryHistoryAnchors: [BarItem: Int] = [
+            .cpuGpuTemperature: monitor.gpuTemperatureHistory.totalAppended - 1,
+            .cpuCoreUsage: monitor.efficiencyHistory.totalAppended - 1,
+            .diskCapacity: monitor.diskFreeHistory.totalAppended - 1,
+            .cpuUsageTemperature: monitor.cpuTemperatureHistory.totalAppended - 1,
+            .cpuTemperatureFan: monitor.fanHistory.totalAppended - 1,
+            .powerFan: monitor.fanHistory.totalAppended - 1,
         ]
 
         var displayMap: [BarItem: BarItemDisplay] = [:]
@@ -217,8 +247,11 @@ final class StatusItemController: NSObject {
                                          snapshot: monitor.snapshot,
                                          histories: histories,
                                          historyAnchors: historyAnchors,
+                                         secondaryHistories: secondaryHistories,
+                                         secondaryHistoryAnchors: secondaryHistoryAnchors,
                                          displays: displayMap,
-                                         colorScheme: .light)
+                                         colorScheme: .light,
+                                         temperatureUnit: settings.temperatureUnit)
 
         guard let image = renderToImage(content) else { return }
         image.isTemplate = true

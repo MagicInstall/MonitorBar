@@ -225,6 +225,10 @@ struct DashboardView: View {
             if let watts = monitor.snapshot.power.systemWatts {
                 powerCard(watts, compact: compact)
             }
+        case .cpuProcesses:
+            cpuProcessCard(compact: compact)
+        case .memoryProcesses:
+            memoryProcessCard(compact: compact)
         }
     }
 
@@ -235,14 +239,14 @@ struct DashboardView: View {
                 .font(.system(size: 24, weight: .light))
                 .foregroundStyle(.tertiary)
 
-            Text("仪表板里没有可显示的卡片")
+            Text(L.t("dashboard.emptyTitle"))
                 .font(.system(size: 12, weight: .medium))
 
-            Text("在「设置 › 仪表板」里勾选要显示的卡片。")
+            Text(L.t("dashboard.emptyHint"))
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
 
-            Button("打开设置") {
+            Button(L.t("dashboard.openSettings")) {
                 SettingsWindowController.shared.present(page: .dashboard)
             }
             .controlSize(.small)
@@ -270,8 +274,8 @@ struct DashboardView: View {
             }
             .buttonStyle(.plain)
             .focusEffectDisabled()
-            .help("变为独立窗口")
-            .accessibilityLabel("变为独立窗口")
+            .help(L.t("dashboard.detachHelp"))
+            .accessibilityLabel(L.t("dashboard.detachHelp"))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -282,18 +286,22 @@ struct DashboardView: View {
     private func cpuCard(compact: Bool) -> some View {
         MetricCard(title: "CPU",
                    symbol: "cpu",
-                   subtitle: compact ? nil : "负载 \(Format.load(monitor.snapshot.cpu.loadAverages))") {
-            HStack(alignment: .bottom, spacing: 6) {
+                   subtitle: compact ? nil : L.f("dashboard.loadFormat", Format.load(monitor.snapshot.cpu.loadAverages))) {
+            HStack(alignment: .bottom, spacing: 8) {
                 MetricValue(value: Format.percentNumber(monitor.snapshot.cpu.total),
                             unit: "%",
                             color: MeterColor.forUsage(monitor.snapshot.cpu.total))
-                Spacer(minLength: 0)
-                Sparkline(values: monitor.cpuHistory.values,
-                          maxValue: 1,
-                          color: MeterColor.forUsage(monitor.snapshot.cpu.total),
-                          lineWidth: 1.5,
-                          showsFill: true)
-                    .frame(width: compact ? 54 : 96, height: 26)
+
+                if compact {
+                    Spacer(minLength: 0)
+                    cpuSparkline(compact: true)
+                        .frame(width: 54, height: 26)
+                } else {
+                    // 整宽卡片里让曲线一直铺到卡片右侧, 只和左侧百分比留 8pt。
+                    cpuSparkline(compact: false)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 26)
+                }
             }
 
             // 半宽时放不下 2 列核心网格, 只保留总览。
@@ -302,11 +310,25 @@ struct DashboardView: View {
             }
 
             HStack(spacing: compact ? 6 : 14) {
-                legend("用户", monitor.snapshot.cpu.user, compact: compact)
-                legend("系统", monitor.snapshot.cpu.system, compact: compact)
-                legend("空闲", monitor.snapshot.cpu.idle, compact: compact)
+                legend(L.t("dashboard.user"), monitor.snapshot.cpu.user, compact: compact)
+                legend(L.t("dashboard.system"), monitor.snapshot.cpu.system, compact: compact)
+                legend(L.t("dashboard.idle"), monitor.snapshot.cpu.idle, compact: compact)
             }
         }
+    }
+
+    private func cpuSparkline(compact: Bool) -> some View {
+        // 半宽图只有 54pt, 只取最近 90 个点; 整宽图显示完整历史。
+        let slots = compact ? 90 : monitor.cpuHistory.capacity
+        let values = compact
+            ? Array(monitor.cpuHistory.values.suffix(slots))
+            : monitor.cpuHistory.values
+        return Sparkline(values: values,
+                         maxValue: 1,
+                         color: MeterColor.forUsage(monitor.snapshot.cpu.total),
+                         lineWidth: 1.5,
+                         showsFill: true,
+                         sampleSlots: slots)
     }
 
     private func legend(_ title: String, _ value: Double, compact: Bool) -> some View {
@@ -325,9 +347,9 @@ struct DashboardView: View {
 
     private func memoryCard(compact: Bool) -> some View {
         let memory = monitor.snapshot.memory
-        return MetricCard(title: "内存",
+        return MetricCard(title: L.t("dashboard.memory"),
                           symbol: "memorychip",
-                          subtitle: "压力 \(memory.pressureText)") {
+                          subtitle: L.f("dashboard.pressureFormat", memory.pressureText)) {
             VStack(alignment: .leading, spacing: compact ? 11 : 6) {
                 HStack(alignment: .bottom, spacing: 6) {
                     MetricValue(value: Format.percentNumber(memory.usedFraction),
@@ -349,15 +371,19 @@ struct DashboardView: View {
             // 半宽卡片只保留总占用和进度条, 四项构成明细留给整宽显示。
             if !compact {
                 VStack(spacing: 3) {
-                    DetailRow(label: "应用内存",
-                              value: Format.byteString(Double(memory.app)))
-                    DetailRow(label: "联动内存",
-                              value: Format.byteString(Double(memory.wired)))
-                    DetailRow(label: "压缩内存",
-                              value: Format.byteString(Double(memory.compressed)))
+                    DetailRow(label: L.t("dashboard.appMemory"),
+                              value: Format.byteString(Double(memory.app)),
+                              swatch: MemorySliceColor.app)
+                    DetailRow(label: L.t("dashboard.wiredMemory"),
+                              value: Format.byteString(Double(memory.wired)),
+                              swatch: MemorySliceColor.swatchWired)
+                    DetailRow(label: L.t("dashboard.compressedMemory"),
+                              value: Format.byteString(Double(memory.compressed)),
+                              swatch: MemorySliceColor.swatchCompressed)
                     if memory.swapTotal > 0 {
-                        DetailRow(label: "交换空间",
-                                  value: "\(Format.byteString(Double(memory.swapUsed))) / \(Format.byteString(Double(memory.swapTotal)))")
+                        DetailRow(label: L.t("dashboard.swap"),
+                                  value: "\(Format.byteString(Double(memory.swapUsed))) / \(Format.byteString(Double(memory.swapTotal)))",
+                                  swatch: MemorySliceColor.swatchSwap)
                     }
                 }
             }
@@ -368,16 +394,16 @@ struct DashboardView: View {
 
     private func networkCard(compact: Bool) -> some View {
         let network = monitor.snapshot.network
-        return MetricCard(title: "网络",
+        return MetricCard(title: L.t("dashboard.network"),
                           symbol: "network",
                           subtitle: network.activeInterface.isEmpty ? nil : network.activeInterface) {
             HStack(spacing: compact ? 10 : 16) {
                 speedColumn(symbol: "arrow.down",
-                            title: "下载",
+                            title: L.t("dashboard.download"),
                             text: Format.bytesPerSecond(network.downloadBytesPerSecond),
                             compact: compact)
                 speedColumn(symbol: "arrow.up",
-                            title: "上传",
+                            title: L.t("dashboard.upload"),
                             text: Format.bytesPerSecond(network.uploadBytesPerSecond),
                             compact: compact)
                 Spacer(minLength: 0)
@@ -390,7 +416,7 @@ struct DashboardView: View {
                       showsFill: true)
                 .frame(height: compact ? 22 : 26)
 
-            DetailRow(label: compact ? "累计" : "本次开机累计",
+            DetailRow(label: compact ? L.t("dashboard.totalShort") : L.t("dashboard.totalSession"),
                       value: "↓ \(Format.byteString(Double(network.totalDownloaded)))  ↑ \(Format.byteString(Double(network.totalUploaded)))",
                       compact: compact)
         }
@@ -418,16 +444,16 @@ struct DashboardView: View {
 
     private func diskCard(compact: Bool) -> some View {
         let disk = monitor.snapshot.disk
-        return MetricCard(title: "磁盘",
+        return MetricCard(title: L.t("dashboard.disk"),
                           symbol: "internaldrive",
-                          subtitle: "可用 \(Format.byteString(Double(disk.freeBytes)))") {
+                          subtitle: L.f("dashboard.freeFormat", Format.byteString(Double(disk.freeBytes)))) {
             HStack(spacing: compact ? 10 : 16) {
                 speedColumn(symbol: "arrow.down",
-                            title: "读取",
+                            title: L.t("dashboard.read"),
                             text: Format.bytesPerSecond(disk.readBytesPerSecond),
                             compact: compact)
                 speedColumn(symbol: "arrow.up",
-                            title: "写入",
+                            title: L.t("dashboard.write"),
                             text: Format.bytesPerSecond(disk.writeBytesPerSecond),
                             compact: compact)
                 Spacer(minLength: 0)
@@ -437,7 +463,7 @@ struct DashboardView: View {
                      color: disk.freeFraction < 0.1 ? .red : .blue,
                      height: 5)
 
-            DetailRow(label: "容量",
+            DetailRow(label: L.t("dashboard.capacity"),
                       value: "\(Format.byteString(Double(disk.totalBytes - disk.freeBytes))) / \(Format.byteString(Double(disk.totalBytes)))",
                       compact: compact)
         }
@@ -446,28 +472,30 @@ struct DashboardView: View {
     // MARK: 温度
 
     private func thermalCard(compact: Bool) -> some View {
-        let snapshot = monitor.snapshot
-        return MetricCard(title: "温度", symbol: "thermometer.medium") {
+        MetricCard(title: L.t("dashboard.temperature"),
+                   symbol: "thermometer.medium",
+                   bottomPadding: compact ? 7 : 9) {
             VStack(spacing: 3) {
-                DetailRow(label: "CPU 最高",
-                          value: snapshot.cpuTemperature.map(Format.temperature) ?? "不可用",
-                          valueColor: temperatureColor(snapshot.cpuTemperature),
-                          compact: compact)
-                DetailRow(label: "GPU 最高",
-                          value: snapshot.gpuTemperature.map(Format.temperature) ?? "不可用",
-                          valueColor: temperatureColor(snapshot.gpuTemperature),
-                          compact: compact)
-                if let battery = snapshot.batteryTemperature {
-                    DetailRow(label: "电池",
-                              value: Format.temperature(battery),
-                              compact: compact)
-                }
-
-                ForEach(pinnedReadings) { reading in
-                    DetailRow(label: reading.name,
-                              value: Format.temperature(reading.celsius),
-                              valueColor: temperatureColor(reading.celsius),
-                              compact: compact)
+                if pinnedReadings.isEmpty {
+                    Button {
+                        SettingsWindowController.shared.present(page: .sensors)
+                    } label: {
+                        Text(L.t("dashboard.noPinnedSensors"))
+                            .font(.system(size: compact ? 9.5 : 11))
+                            .foregroundStyle(.tint)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .help(L.t("dashboard.noPinnedSensors"))
+                } else {
+                    ForEach(pinnedReadings) { reading in
+                        DetailRow(label: reading.name,
+                                  value: Format.temperature(reading.celsius, unit: settings.temperatureUnit),
+                                  valueColor: temperatureColor(reading.celsius),
+                                  compact: compact)
+                    }
                 }
             }
         }
@@ -490,7 +518,7 @@ struct DashboardView: View {
     // MARK: 风扇
 
     private func fanCard(compact: Bool) -> some View {
-        MetricCard(title: "风扇", symbol: "fan") {
+        MetricCard(title: L.t("dashboard.fans"), symbol: "fan") {
             VStack(spacing: compact ? 5 : 6) {
                 ForEach(monitor.snapshot.fans) { fan in
                     VStack(spacing: compact ? 7 : 3) {
@@ -512,18 +540,91 @@ struct DashboardView: View {
     // MARK: 功耗
 
     private func powerCard(_ watts: Double, compact: Bool) -> some View {
-        MetricCard(title: "功耗", symbol: "bolt") {
+        MetricCard(title: L.t("dashboard.power"), symbol: "bolt") {
             HStack(alignment: .bottom) {
                 MetricValue(value: String(format: "%.1f", watts),
                             unit: "W",
                             size: compact ? 20 : 22)
                 Spacer(minLength: 0)
-                Text(compact ? "整机" : "整机(由 SMC 报告)")
+                Text(compact ? L.t("dashboard.systemPower") : L.t("dashboard.systemPowerReported"))
                     .font(.system(size: 9))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
             }
         }
+    }
+
+    // MARK: 进程
+
+    private func cpuProcessCard(compact: Bool) -> some View {
+        let limit = compact ? 3 : 5
+        let processes = Array(monitor.snapshot.topCPUProcesses.prefix(limit))
+        return processCard(title: L.t("dashboard.topCPUProcesses"),
+                           symbol: "cpu",
+                           processes: processes,
+                           compact: compact,
+                           value: { Format.cpuPercent($0.cpuFraction) },
+                           fraction: { min(1, $0.cpuFraction) },
+                           color: { MeterColor.forUsage(min(1, $0.cpuFraction)) })
+    }
+
+    private func memoryProcessCard(compact: Bool) -> some View {
+        let limit = compact ? 3 : 5
+        let processes = Array(monitor.snapshot.topMemoryProcesses.prefix(limit))
+        return processCard(title: L.t("dashboard.topMemoryProcesses"),
+                           symbol: "memorychip",
+                           processes: processes,
+                           compact: compact,
+                           value: { Format.processMemory($0.memoryBytes) },
+                           fraction: { min(1, $0.memoryFraction) },
+                           color: { _ in .blue })
+    }
+
+    /// 进程排行卡片: 名称 + 数值 + 相对第一名长度的占比条。
+    private func processCard(title: String,
+                             symbol: String,
+                             processes: [ProcessUsage],
+                             compact: Bool,
+                             value: @escaping (ProcessUsage) -> String,
+                             fraction: @escaping (ProcessUsage) -> Double,
+                             color: @escaping (ProcessUsage) -> Color) -> some View {
+        MetricCard(title: title,
+                   symbol: symbol,
+                   subtitle: L.t("dashboard.highestUsage")) {
+            if processes.isEmpty {
+                Text(L.t("dashboard.samplingProcesses"))
+                    .font(.system(size: compact ? 9.5 : 11))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, compact ? 2 : 4)
+            } else {
+                VStack(spacing: compact ? 4 : 5) {
+                    ForEach(processes) { process in
+                        VStack(spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text(processDisplayName(process))
+                                    .font(.system(size: compact ? 9.5 : 11))
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Spacer(minLength: 6)
+                                Text(value(process))
+                                    .font(.system(size: compact ? 9.5 : 11, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            LevelBar(fraction: fraction(process),
+                                     color: color(process),
+                                     height: compact ? 2.5 : 3)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// 同名进程合并后, 超过一个时在名字后标出个数。
+    private func processDisplayName(_ process: ProcessUsage) -> String {
+        process.processCount > 1 ? "\(process.name) ×\(process.processCount)" : process.name
     }
 
     // MARK: 更新提示
@@ -544,12 +645,12 @@ struct DashboardView: View {
                     Image(systemName: "arrow.down.circle.fill")
                         .foregroundStyle(.tint)
 
-                    Text("新版本 \(release.version) 可用")
+                    Text(L.f("dashboard.updateAvailableFormat", release.version))
                         .lineLimit(1)
 
                     Spacer(minLength: 6)
 
-                    Text("查看")
+                    Text(L.t("dashboard.view"))
                         .foregroundStyle(.secondary)
 
                     Image(systemName: "chevron.right")
@@ -566,8 +667,8 @@ struct DashboardView: View {
             .focusEffectDisabled()
             .background(Color.accentColor.opacity(bannerHovering ? 0.15 : 0.07))
             .onHover { bannerHovering = $0 }
-            .help("打开「设置 › 关于」查看并安装更新")
-            .accessibilityLabel("有新版本 \(release.version), 点击打开关于页")
+            .help(L.t("dashboard.updateHelp"))
+            .accessibilityLabel(L.f("dashboard.updateAccessibilityFormat", release.version))
             .transition(.opacity)
         }
     }
@@ -579,14 +680,14 @@ struct DashboardView: View {
             Button {
                 SettingsWindowController.shared.present()
             } label: {
-                footerLabel("设置", symbol: "gearshape")
+                footerLabel(L.t("dashboard.settings"), symbol: "gearshape")
             }
             .buttonStyle(.borderless)
 
             Button {
                 openActivityMonitor()
             } label: {
-                footerLabel("活动监视器", symbol: "waveform.path.ecg")
+                footerLabel(L.t("dashboard.activityMonitor"), symbol: "waveform.path.ecg")
             }
             .buttonStyle(.borderless)
 
@@ -595,7 +696,7 @@ struct DashboardView: View {
             Button {
                 NSApp.terminate(nil)
             } label: {
-                footerLabel("退出", symbol: "power")
+                footerLabel(L.t("dashboard.quit"), symbol: "power")
             }
             .buttonStyle(.borderless)
         }

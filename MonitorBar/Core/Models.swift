@@ -22,8 +22,8 @@ enum CoreKind {
 
     var localizedName: String {
         switch self {
-        case .performance: return "性能核"
-        case .efficiency: return "能效核"
+        case .performance: return L.t("core.performance")
+        case .efficiency: return L.t("core.efficiency")
         }
     }
 }
@@ -71,9 +71,9 @@ struct MemorySample: Equatable {
 
     var pressureText: String {
         switch pressureLevel {
-        case 4: return "紧急"
-        case 2: return "警告"
-        default: return "正常"
+        case 4: return L.t("pressure.critical")
+        case 2: return L.t("pressure.warning")
+        default: return L.t("pressure.normal")
         }
     }
 }
@@ -148,6 +148,23 @@ struct PowerSample: Equatable {
     }
 }
 
+// MARK: - 进程
+
+/// 一个进程(或同名进程组)的 CPU / 内存摘要。
+struct ProcessUsage: Identifiable, Equatable {
+    /// 显示名称; 同名进程会合并, 所以用它做稳定标识。
+    var name: String
+    /// 单核为 1.0, 多线程进程可能大于 1。
+    var cpuFraction: Double
+    var memoryBytes: UInt64
+    /// 占物理内存的比例, 0...1。
+    var memoryFraction: Double
+    /// 合并了多少个同名进程。
+    var processCount: Int
+
+    var id: String { name }
+}
+
 // MARK: - 汇总
 
 struct Snapshot: Equatable {
@@ -159,6 +176,8 @@ struct Snapshot: Equatable {
     var fans: [FanSample] = []
     var thermals: [ThermalReading] = []
     var power = PowerSample()
+    var topCPUProcesses: [ProcessUsage] = []
+    var topMemoryProcesses: [ProcessUsage] = []
 
     var cpuTemperature: Double? {
         let values = thermals.filter { $0.role == .cpu }.map(\.celsius)

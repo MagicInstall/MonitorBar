@@ -18,17 +18,31 @@ enum BarItem: String, CaseIterable, Identifiable {
     case gpuTemperature
     case fanSpeed
 
+    // 成对的两行数值块: 同一项里放两个相关读数, 复用网络/磁盘的两行样式。
+    case cpuGpuTemperature
+    case cpuCoreUsage
+    case diskCapacity
+    case cpuUsageTemperature
+    case cpuTemperatureFan
+    case powerFan
+
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .cpuPercent: return "CPU"
-        case .memoryPercent: return "内存"
-        case .networkSpeed: return "网络"
-        case .diskActivity: return "磁盘"
-        case .cpuTemperature: return "CPU 温度"
-        case .gpuTemperature: return "GPU 温度"
-        case .fanSpeed: return "风扇"
+        case .cpuPercent: return L.t("item.cpuUsage")
+        case .memoryPercent: return L.t("item.memoryUsage")
+        case .networkSpeed: return L.t("item.network")
+        case .diskActivity: return L.t("item.diskIO")
+        case .cpuTemperature: return L.t("item.cpuTemperature")
+        case .gpuTemperature: return L.t("item.gpuTemperature")
+        case .fanSpeed: return L.t("item.fan")
+        case .cpuGpuTemperature: return L.t("item.cpuGpuTemperature")
+        case .cpuCoreUsage: return L.t("item.cpuCoreUsage")
+        case .diskCapacity: return L.t("item.diskCapacity")
+        case .cpuUsageTemperature: return L.t("item.cpuUsageTemperature")
+        case .cpuTemperatureFan: return L.t("item.cpuTemperatureFan")
+        case .powerFan: return L.t("item.powerFan")
         }
     }
 
@@ -38,14 +52,72 @@ enum BarItem: String, CaseIterable, Identifiable {
         case .memoryPercent: return "memorychip"
         case .networkSpeed: return "network"
         case .diskActivity: return "internaldrive"
-        case .cpuTemperature: return "thermometer.high"
-        case .gpuTemperature: return "cpu.fill"
+        case .cpuTemperature: return "thermometer.medium"
+        case .gpuTemperature: return "thermometer.medium"
         case .fanSpeed: return "fan"
+        case .cpuGpuTemperature: return "thermometer.medium"
+        case .cpuCoreUsage: return "cpu"
+        case .diskCapacity: return "internaldrive"
+        case .cpuUsageTemperature: return "cpu"
+        case .cpuTemperatureFan: return "thermometer.medium"
+        case .powerFan: return "bolt"
         }
     }
 
     /// 是否支持「方形饼图」这种图表形式(目前只有内存)。
     var supportsPie: Bool { self == .memoryPercent }
+
+    /// 设置页和隐藏列表使用的固定类型顺序。
+    ///
+    /// CPU → 内存 → 网络 → 磁盘 → 温度 → 风扇 → 功耗;
+    /// 同类型内先基础项, 再细分/组合项。未显示项永远按这个顺序排列,
+    /// 某个已显示项被取消勾选或拖到下方后会回到这里对应的固定位置。
+    static let typeOrder: [BarItem] = [
+        .cpuPercent,
+        .cpuCoreUsage,
+        .cpuUsageTemperature,
+        .memoryPercent,
+        .networkSpeed,
+        .diskActivity,
+        .diskCapacity,
+        .cpuTemperature,
+        .gpuTemperature,
+        .cpuGpuTemperature,
+        .cpuTemperatureFan,
+        .fanSpeed,
+        .powerFan,
+    ]
+
+    /// 成对指标是否显示第二根柱状图(右图)。
+    var hasSecondaryChart: Bool {
+        switch self {
+        case .cpuGpuTemperature, .cpuCoreUsage,
+             .cpuUsageTemperature, .cpuTemperatureFan, .powerFan:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// 两根柱状图在设置页里的名称, 顺序与标题一致: 左图、右图。
+    var chartPairNames: (String, String) {
+        switch self {
+        case .cpuGpuTemperature:
+            return ("CPU", "GPU")
+        case .cpuCoreUsage:
+            return (L.t("core.performance"), L.t("core.efficiency"))
+        case .diskCapacity:
+            return (L.t("menuBar.usedLong"), L.t("menuBar.freeLong"))
+        case .cpuUsageTemperature:
+            return (L.t("menuBar.cpuUsageLong"), L.t("item.cpuTemperature"))
+        case .cpuTemperatureFan:
+            return (L.t("item.cpuTemperature"), L.t("item.fan"))
+        case .powerFan:
+            return (L.t("item.power"), L.t("item.fan"))
+        default:
+            return (title, "")
+        }
+    }
 }
 
 /// 左键面板里可以显示的卡片。
@@ -60,18 +132,22 @@ enum PanelCard: String, CaseIterable, Identifiable, Hashable {
     case thermal
     case fan
     case power
+    case cpuProcesses
+    case memoryProcesses
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .cpu: return "CPU"
-        case .memory: return "内存"
-        case .network: return "网络"
-        case .disk: return "磁盘"
-        case .thermal: return "温度"
-        case .fan: return "风扇"
-        case .power: return "功耗"
+        case .memory: return L.t("item.memory")
+        case .network: return L.t("item.network")
+        case .disk: return L.t("item.disk")
+        case .thermal: return L.t("item.thermal")
+        case .fan: return L.t("item.fan")
+        case .power: return L.t("item.power")
+        case .cpuProcesses: return L.t("dashboard.topCPUProcesses")
+        case .memoryProcesses: return L.t("dashboard.topMemoryProcesses")
         }
     }
 
@@ -84,7 +160,14 @@ enum PanelCard: String, CaseIterable, Identifiable, Hashable {
         case .thermal: return "thermometer.medium"
         case .fan: return "fan"
         case .power: return "bolt"
+        case .cpuProcesses: return "cpu"
+        case .memoryProcesses: return "memorychip"
         }
+    }
+
+    /// 风扇和功耗固定为半宽卡片, 不提供「整宽」选项。
+    var isHalfWidthOnly: Bool {
+        self == .fan || self == .power
     }
 }
 
@@ -94,6 +177,9 @@ struct BarItemDisplay: Codable, Equatable {
     var icon: Bool = true
     /// 是否显示走势图(饼图)
     var chart: Bool = true
+    /// 成对指标的第二根柱状图(右图); 单项指标忽略。
+    /// 默认关闭, 避免升级后每项突然多出 20pt 图表把菜单栏挤到溢出。
+    var secondaryChart: Bool = false
     /// 是否显示数值文字
     var value: Bool = true
     /// 内存专用: 用方形饼图代替走势图
@@ -105,16 +191,18 @@ struct BarItemDisplay: Codable, Equatable {
          chart: Bool = true,
          value: Bool = true,
          pie: Bool = false,
-         leadingGap: Bool = false) {
+         leadingGap: Bool = false,
+         secondaryChart: Bool = false) {
         self.icon = icon
         self.chart = chart
         self.value = value
         self.pie = pie
         self.leadingGap = leadingGap
+        self.secondaryChart = secondaryChart
     }
 
     private enum CodingKeys: String, CodingKey {
-        case icon, chart, value, pie, leadingGap
+        case icon, chart, secondaryChart, value, pie, leadingGap
     }
 
     /// 手写解码, 让新加的 `leadingGap` 对旧版本保存的 JSON 保持兼容:
@@ -123,6 +211,7 @@ struct BarItemDisplay: Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         icon = try container.decodeIfPresent(Bool.self, forKey: .icon) ?? true
         chart = try container.decodeIfPresent(Bool.self, forKey: .chart) ?? true
+        secondaryChart = try container.decodeIfPresent(Bool.self, forKey: .secondaryChart) ?? false
         value = try container.decodeIfPresent(Bool.self, forKey: .value) ?? true
         pie = try container.decodeIfPresent(Bool.self, forKey: .pie) ?? false
         leadingGap = try container.decodeIfPresent(Bool.self, forKey: .leadingGap) ?? false
@@ -145,11 +234,17 @@ final class AppSettings: ObservableObject {
         case panelCards = "PanelCards"
         case hiddenPanelCards = "HiddenPanelCards"
         case halfWidthPanelCards = "HalfWidthPanelCards"
+        case temperatureUnit = "TemperatureUnit"
     }
 
     /// 刷新间隔(秒)
     @Published var refreshInterval: Double {
         didSet { defaults.set(refreshInterval, forKey: Key.refreshInterval.rawValue) }
+    }
+
+    /// 温度显示单位; 新安装默认摄氏, 与界面语言无关。
+    @Published var temperatureUnit: TemperatureUnit {
+        didSet { defaults.set(temperatureUnit.rawValue, forKey: Key.temperatureUnit.rawValue) }
     }
 
     /// 菜单栏上显示的组件, 顺序即显示顺序
@@ -170,6 +265,31 @@ final class AppSettings: ObservableObject {
     /// 用户固定在面板中的 SMC 传感器 key
     @Published var pinnedSensors: [String] {
         didSet { defaults.set(pinnedSensors, forKey: Key.pinnedSensors.rawValue) }
+    }
+
+    // MARK: - 温度传感器
+
+    func isSensorPinned(_ key: String) -> Bool {
+        pinnedSensors.contains(key)
+    }
+
+    func setSensorPinned(_ key: String, _ pinned: Bool) {
+        if pinned {
+            guard !pinnedSensors.contains(key) else { return }
+            pinnedSensors.append(key)
+        } else {
+            pinnedSensors.removeAll { $0 == key }
+        }
+    }
+
+    /// 拖动排序: 落点在已固定区内(含分界线)就固定, 落到分界线以下就取消固定;
+    /// 未移动的项保持原状态。
+    func moveSensors(ordered: [String], enabledCount: Int, from source: IndexSet, to destination: Int) {
+        let result = reorder(ordered: ordered,
+                             enabledCount: enabledCount,
+                             from: source,
+                             to: destination)
+        pinnedSensors = result.enabled
     }
 
     /// 左键面板上显示的卡片, 顺序即显示顺序
@@ -196,11 +316,21 @@ final class AppSettings: ObservableObject {
 
         defaults.register(defaults: [
             Key.refreshInterval.rawValue: 2.0,
-            Key.pinnedSensors.rawValue: ["Tp09", "Tg0f"],
+            Key.pinnedSensors.rawValue: ["group.cpu", "group.gpu", "group.battery"],
         ])
 
         refreshInterval = min(10, max(0.5, defaults.double(forKey: Key.refreshInterval.rawValue)))
-        pinnedSensors = defaults.stringArray(forKey: Key.pinnedSensors.rawValue) ?? []
+        temperatureUnit = defaults.string(forKey: Key.temperatureUnit.rawValue)
+            .flatMap(TemperatureUnit.init(rawValue:)) ?? .celsius
+        // 旧版本固定的是「测点」key; 多测点合并后统一迁移到代表 key, 并去重
+        var pinned: [String] = []
+        for key in defaults.stringArray(forKey: Key.pinnedSensors.rawValue) ?? [] {
+            let merged = TemperatureMonitor.mergedKey(for: key)
+            if !pinned.contains(merged) {
+                pinned.append(merged)
+            }
+        }
+        pinnedSensors = pinned
 
         // 显示的组件
         var enabled = (defaults.stringArray(forKey: Key.barItems.rawValue) ?? [])
@@ -213,23 +343,42 @@ final class AppSettings: ObservableObject {
         // 未显示的组件: 没有存过就按固定顺序补齐
         let storedHidden = (defaults.stringArray(forKey: Key.hiddenBarItems.rawValue) ?? [])
             .compactMap { BarItem(rawValue: $0) }
-        let hidden = storedHidden.isEmpty
+        var hidden = storedHidden.isEmpty
             ? BarItem.allCases.filter { !enabled.contains($0) }
             : storedHidden.filter { !enabled.contains($0) }
-        hiddenBarItems = hidden
+        // 升级后新增的指标不在旧版本的隐藏列表里; 补到末尾, 否则设置页看不到它们。
+        for item in BarItem.allCases where !enabled.contains(item) && !hidden.contains(item) {
+            hidden.append(item)
+        }
+        hiddenBarItems = Self.sortedHidden(hidden)
 
         // 左键面板的卡片: 没存过就全部显示, 存过空数组则尊重「全部关闭」。
-        let panel: [PanelCard]
+        var panel: [PanelCard]
         if defaults.object(forKey: Key.panelCards.rawValue) == nil {
             panel = PanelCard.allCases
         } else {
             panel = (defaults.stringArray(forKey: Key.panelCards.rawValue) ?? [])
                 .compactMap { PanelCard(rawValue: $0) }
         }
-        panelCards = panel
-        hiddenPanelCards = (defaults.stringArray(forKey: Key.hiddenPanelCards.rawValue) ?? [])
+        var hiddenPanel = (defaults.stringArray(forKey: Key.hiddenPanelCards.rawValue) ?? [])
             .compactMap { PanelCard(rawValue: $0) }
             .filter { !panel.contains($0) }
+
+        // 升级后新增的卡片不在旧版本的已显示/隐藏列表里; 默认接到已显示卡片末尾,
+        // 否则设置页里完全看不到它们。用户把卡片全部关掉时则接到隐藏区。
+        let missingCards = PanelCard.allCases.filter {
+            !panel.contains($0) && !hiddenPanel.contains($0)
+        }
+        if !missingCards.isEmpty {
+            if panel.isEmpty {
+                hiddenPanel.append(contentsOf: missingCards)
+            } else {
+                panel.append(contentsOf: missingCards)
+            }
+        }
+
+        panelCards = panel
+        hiddenPanelCards = hiddenPanel
         halfWidthPanelCards = Set(
             (defaults.stringArray(forKey: Key.halfWidthPanelCards.rawValue) ?? [])
                 .compactMap { PanelCard(rawValue: $0) }
@@ -251,6 +400,16 @@ final class AppSettings: ObservableObject {
         barItems + hiddenBarItems
     }
 
+    /// 固定类型顺序里的位置。
+    private static func typeIndex(of item: BarItem) -> Int {
+        BarItem.typeOrder.firstIndex(of: item) ?? Int.max
+    }
+
+    /// 未显示项始终按固定类型顺序排列。
+    private static func sortedHidden(_ items: [BarItem]) -> [BarItem] {
+        items.sorted { typeIndex(of: $0) < typeIndex(of: $1) }
+    }
+
     func isEnabled(_ item: BarItem) -> Bool {
         barItems.contains(item)
     }
@@ -264,22 +423,25 @@ final class AppSettings: ObservableObject {
             guard barItems.contains(item) else { return }
             barItems.removeAll { $0 == item }
             if !hiddenBarItems.contains(item) {
-                hiddenBarItems.insert(item, at: 0)
+                let index = hiddenBarItems.firstIndex {
+                    Self.typeIndex(of: $0) > Self.typeIndex(of: item)
+                } ?? hiddenBarItems.endIndex
+                hiddenBarItems.insert(item, at: index)
             }
         }
     }
 
     /// 拖动排序。
     ///
-    /// 规则: 拖动结束后, 落在「已显示」区域内(索引小于拖动前的已显示数量)的项自动打勾,
-    /// 落到其下方的自动取消打勾; 未移动的项保持原状态。
+    /// 规则: 落点在「已显示」区内(含与「未显示」区的分界线)的项自动打勾,
+    /// 落到分界线以下的自动取消打勾; 未移动的项保持原状态。
     func move(from source: IndexSet, to destination: Int) {
         let result = reorder(ordered: orderedItems,
                              enabledCount: barItems.count,
                              from: source,
                              to: destination)
         barItems = result.enabled
-        hiddenBarItems = result.hidden
+        hiddenBarItems = Self.sortedHidden(result.hidden)
     }
 
     /// 菜单栏与面板共用的拖动排序逻辑。
@@ -290,11 +452,17 @@ final class AppSettings: ObservableObject {
         var reordered = ordered
         reordered.move(fromOffsets: source, toOffset: destination)
 
+        // destination 是落点在原数组里的位置: 分界线在 enabledCount 处,
+        // 落在它上面(含分界线)就归入已显示区, 落在下面则归入未显示区。
+        //
+        // 不能用「移动后的新索引 < 旧 enabledCount」判断: 把未显示项拖到
+        // 已显示区最末尾时, 它的新索引正好等于 enabledCount, 会被误判为
+        // 仍在未显示区, 导致拖到分界线下方也无法显示。
+        let movesIntoEnabled = destination <= enabledCount
         var enabled = Set(ordered.prefix(enabledCount))
         for index in source where ordered.indices.contains(index) {
             let item = ordered[index]
-            guard let newIndex = reordered.firstIndex(of: item) else { continue }
-            if newIndex < enabledCount {
+            if movesIntoEnabled {
                 enabled.insert(item)
             } else {
                 enabled.remove(item)
@@ -322,11 +490,12 @@ final class AppSettings: ObservableObject {
     }
 
     func isPanelCardHalfWidth(_ card: PanelCard) -> Bool {
-        halfWidthPanelCards.contains(card)
+        card.isHalfWidthOnly || halfWidthPanelCards.contains(card)
     }
 
     /// 切换半宽显示; 两个半宽卡片会在仪表板里并排。
     func setPanelCardHalfWidth(_ card: PanelCard, _ halfWidth: Bool) {
+        guard !card.isHalfWidthOnly else { return }
         if halfWidth {
             halfWidthPanelCards.insert(card)
         } else {
@@ -348,11 +517,11 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    /// 网格里拖动排序: 把卡片插到目标卡片之前, 并跟随目标卡片的显示状态。
+    /// 网格里拖动排序: 把卡片插到目标卡片之前或之后, 并跟随目标卡片的显示状态。
     ///
-    /// 格子视图没有 List 的 onMove, 用拖放实现; 拖到已显示的格子前即显示,
-    /// 拖到未显示的格子前即隐藏, 与列表里跨分界线拖动的效果一致。
-    func movePanelCard(_ card: PanelCard, before target: PanelCard) {
+    /// `after` 用来支持「已显示区的最后一项」: 拖到最后一个已显示格子的下半部分时,
+    /// 目标仍属于已显示区, 因此卡片会留在已显示区并排到它后面。
+    func movePanelCard(_ card: PanelCard, relativeTo target: PanelCard, after: Bool) {
         guard card != target else { return }
 
         var order = orderedPanelCards
@@ -361,8 +530,11 @@ final class AppSettings: ObservableObject {
 
         let targetEnabled = panelCards.contains(target)
         order.remove(at: from)
-        let insertIndex = from < to ? to - 1 : to
-        order.insert(card, at: insertIndex)
+
+        // 目标在移除拖拽项后的新位置。
+        let targetIndex = from < to ? to - 1 : to
+        let insertIndex = after ? targetIndex + 1 : targetIndex
+        order.insert(card, at: min(max(insertIndex, 0), order.count))
 
         var enabled = Set(panelCards)
         if targetEnabled {
@@ -371,8 +543,23 @@ final class AppSettings: ObservableObject {
             enabled.remove(card)
         }
 
-        panelCards = order.filter { enabled.contains($0) }
-        hiddenPanelCards = order.filter { !enabled.contains($0) }
+        let newEnabled = order.filter { enabled.contains($0) }
+        let newHidden = order.filter { !enabled.contains($0) }
+        guard newEnabled != panelCards || newHidden != hiddenPanelCards else { return }
+        panelCards = newEnabled
+        hiddenPanelCards = newHidden
+    }
+
+    /// 兼容旧调用: 插到目标之前。
+    func movePanelCard(_ card: PanelCard, before target: PanelCard) {
+        movePanelCard(card, relativeTo: target, after: false)
+    }
+
+    /// 直接写回面板的两段顺序(拖动取消时恢复原状用)。
+    func setPanelOrder(enabled: [PanelCard], hidden: [PanelCard]) {
+        guard enabled != panelCards || hidden != hiddenPanelCards else { return }
+        panelCards = enabled
+        hiddenPanelCards = hidden
     }
 
     /// 拖动排序, 规则与菜单栏一致。

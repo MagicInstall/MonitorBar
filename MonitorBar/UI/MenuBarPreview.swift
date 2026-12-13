@@ -89,7 +89,18 @@ extension Snapshot {
 
         // 风扇与温度: 只有对应角色存在, 菜单栏的 CPU/GPU 温度项才有数字
         snapshot.fans = [FanSample(id: "F0", name: "风扇", rpm: 1188, minRPM: 1199, maxRPM: 7199)]
-        snapshot.thermals = [ThermalReading(key: "Tp09", name: "CPU Tp09", role: .cpu, celsius: 85.2)]
+        let cpuGroup = TemperatureMonitor.mergedKey(for: "Tp09")
+        let gpuGroup = TemperatureMonitor.mergedKey(for: "Tg0f")
+        snapshot.thermals = [
+            ThermalReading(key: cpuGroup,
+                           name: TemperatureMonitor.name(for: cpuGroup),
+                           role: .cpu,
+                           celsius: 85.2),
+            ThermalReading(key: gpuGroup,
+                           name: TemperatureMonitor.name(for: gpuGroup),
+                           role: .gpu,
+                           celsius: 72.4),
+        ]
         snapshot.power = PowerSample(systemWatts: 16.4)
         return snapshot
     }
@@ -118,7 +129,8 @@ private func previewHistory(from base: Double, amplitude: Double) -> [Double] {
                            .diskActivity: previewHistory(from: 45_000, amplitude: 30_000),
                        ],
                        displays: [:],
-                       colorScheme: .dark)
+                       colorScheme: .dark,
+                       temperatureUnit: .celsius)
         // 预览的外围留白, 只影响画布, 不影响菜单栏本身。
         .padding(10)
         .background(Color.black)
@@ -148,7 +160,46 @@ private func previewHistory(from base: Double, amplitude: Double) -> [Double] {
                                                                  chart: false,
                                                                  value: true,
                                                                  pie: true)],
-                       colorScheme: .dark)
+                       colorScheme: .dark,
+                       temperatureUnit: .celsius)
+        .padding(10)
+        .background(Color.black)
+}
+
+// MARK: - 预览三: 新增的成对两行项
+
+/// 六组新指标共用网络/磁盘的两行块样式: 固定 47pt 槽位, 每行右对齐。
+/// 这里主要用来检查标签长度是否都能塞进现有宽度。
+#Preview("菜单栏 · 新增两行项") {
+    MenuBarContentView(items: [.cpuGpuTemperature, .cpuCoreUsage, .diskCapacity,
+                               .cpuUsageTemperature, .cpuTemperatureFan, .powerFan],
+                       snapshot: .preview,
+                       histories: [
+                           .cpuGpuTemperature: previewHistory(from: 85, amplitude: 6),
+                           .cpuCoreUsage: previewHistory(from: 0.42, amplitude: 0.15),
+                           .diskCapacity: previewHistory(from: 0.82, amplitude: 0.01),
+                           .cpuUsageTemperature: previewHistory(from: 0.35, amplitude: 0.15),
+                           .cpuTemperatureFan: previewHistory(from: 85, amplitude: 6),
+                           .powerFan: previewHistory(from: 16.4, amplitude: 4),
+                       ],
+                       secondaryHistories: [
+                           .cpuGpuTemperature: previewHistory(from: 72, amplitude: 4),
+                           .cpuCoreUsage: previewHistory(from: 0.35, amplitude: 0.15),
+                           .diskCapacity: previewHistory(from: 0.18, amplitude: 0.01),
+                           .cpuUsageTemperature: previewHistory(from: 85, amplitude: 6),
+                           .cpuTemperatureFan: previewHistory(from: 1188, amplitude: 120),
+                           .powerFan: previewHistory(from: 1188, amplitude: 120),
+                       ],
+                       displays: [
+                           .cpuGpuTemperature: BarItemDisplay(secondaryChart: true),
+                           .cpuCoreUsage: BarItemDisplay(secondaryChart: true),
+                           .diskCapacity: BarItemDisplay(secondaryChart: true),
+                           .cpuUsageTemperature: BarItemDisplay(secondaryChart: true),
+                           .cpuTemperatureFan: BarItemDisplay(secondaryChart: true),
+                           .powerFan: BarItemDisplay(secondaryChart: true),
+                       ],
+                       colorScheme: .dark,
+                       temperatureUnit: .celsius)
         .padding(10)
         .background(Color.black)
 }

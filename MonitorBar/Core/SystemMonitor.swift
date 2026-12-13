@@ -18,7 +18,9 @@ final class SystemMonitor: ObservableObject {
 
     @Published private(set) var snapshot = Snapshot()
 
-    @Published private(set) var cpuHistory = History(capacity: 90)
+    /// CPU 历史比其它指标多留一倍: 整宽 CPU 卡片的走势图横跨卡片,
+    /// 90 个点在加宽后会显得稀疏, 180 个点才能保持和半宽时接近的点距。
+    @Published private(set) var cpuHistory = History(capacity: 180)
     @Published private(set) var memoryHistory = History(capacity: 90)
     @Published private(set) var uploadHistory = History(capacity: 90)
     @Published private(set) var downloadHistory = History(capacity: 90)
@@ -27,6 +29,11 @@ final class SystemMonitor: ObservableObject {
     @Published private(set) var cpuTemperatureHistory = History(capacity: 90)
     @Published private(set) var gpuTemperatureHistory = History(capacity: 90)
     @Published private(set) var fanHistory = History(capacity: 90)
+    @Published private(set) var performanceHistory = History(capacity: 90)
+    @Published private(set) var efficiencyHistory = History(capacity: 90)
+    @Published private(set) var diskUsedHistory = History(capacity: 90)
+    @Published private(set) var diskFreeHistory = History(capacity: 90)
+    @Published private(set) var powerHistory = History(capacity: 90)
 
     @Published private(set) var isRunning = false
     @Published private(set) var smcAvailable = false
@@ -40,6 +47,7 @@ final class SystemMonitor: ObservableObject {
     private let fanMonitor = FanMonitor()
     private let temperatureMonitor = TemperatureMonitor()
     private let powerMonitor = PowerMonitor()
+    private let processMonitor = ProcessMonitor()
 
     private var timer: Timer?
     private var refreshInterval: TimeInterval = 2
@@ -113,6 +121,10 @@ final class SystemMonitor: ObservableObject {
         newSnapshot.thermals = temperatureMonitor.sample()
         newSnapshot.power = powerMonitor.sample()
 
+        let processes = processMonitor.sample(topCount: 5)
+        newSnapshot.topCPUProcesses = processes.cpu
+        newSnapshot.topMemoryProcesses = processes.memory
+
         snapshot = newSnapshot
 
         cpuHistory.append(newSnapshot.cpu.total)
@@ -131,5 +143,23 @@ final class SystemMonitor: ObservableObject {
         if let fan = newSnapshot.fans.first {
             fanHistory.append(fan.rpm)
         }
+        if let performance = averageUsage(newSnapshot.cpu.performanceCores) {
+            performanceHistory.append(performance)
+        }
+        if let efficiency = averageUsage(newSnapshot.cpu.efficiencyCores) {
+            efficiencyHistory.append(efficiency)
+        }
+        if newSnapshot.disk.totalBytes > 0 {
+            diskUsedHistory.append(min(1, max(0, 1 - newSnapshot.disk.freeFraction)))
+            diskFreeHistory.append(min(1, max(0, newSnapshot.disk.freeFraction)))
+        }
+        if let watts = newSnapshot.power.systemWatts {
+            powerHistory.append(watts)
+        }
+    }
+
+    private func averageUsage(_ cores: [CPUCore]) -> Double? {
+        guard !cores.isEmpty else { return nil }
+        return cores.reduce(0) { $0 + $1.usage } / Double(cores.count)
     }
 }

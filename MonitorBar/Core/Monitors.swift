@@ -505,7 +505,7 @@ final class FanMonitor {
             let maximum = smc.read(prefix + "Mx")?.doubleValue ?? 0
 
             fans.append(FanSample(id: prefix,
-                                  name: countValue == 1 ? "风扇" : "风扇 \(index + 1)",
+                                  name: countValue == 1 ? L.t("fan.single") : L.f("fan.indexedFormat", index + 1),
                                   rpm: rpm,
                                   minRPM: minimum,
                                   maxRPM: maximum))

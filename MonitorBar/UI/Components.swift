@@ -45,6 +45,12 @@ struct Sparkline: View {
     /// 不会把少量柱子横向拉宽。
     var barSlots: Int = 0
 
+    /// 折线模式的固定采样槽位数(0 = 按当前采样数铺满)。
+    ///
+    /// 传历史容量时, 刚启动的少量采样点会贴在右侧, 随着新采样增加向左延伸;
+    /// 不会把两三个点横向拉开占满整张图。
+    var sampleSlots: Int = 0
+
     /// 图表四角圆角半径(0 = 直角)。
     ///
     /// 填充/柱体会被裁到这个圆角矩形里; 有边框时底部裁到下边线的内缘,
@@ -144,10 +150,14 @@ struct Sparkline: View {
 
         // 顶部/底部都从边框内缘开始: 最高只顶到上边线, 最低只落到下边线。
         let plotHeight = max(0, size.height - topInset - bottomInset)
-        let step = size.width / CGFloat(values.count - 1)
+        // 固定槽位时按「历史容量」而不是「当前点数」算点距:
+        // 最新的点贴在右缘, 采样不足时曲线从右侧向左生长。
+        let slots = max(sampleSlots, values.count)
+        let step = slots > 1 ? size.width / CGFloat(slots - 1) : 0
+        let firstX = size.width - CGFloat(values.count - 1) * step
         return values.enumerated().map { index, value in
             let ratio = max(0, min(1, value / upper))
-            return CGPoint(x: CGFloat(index) * step,
+            return CGPoint(x: firstX + CGFloat(index) * step,
                            y: topInset + (1 - CGFloat(ratio)) * plotHeight)
         }
     }
@@ -170,10 +180,11 @@ struct Sparkline: View {
         var path = Path()
         guard tickInterval > 0, newestIndex >= 0, !points.isEmpty else { return path }
 
-        let slots = max(barSlots, points.count)
+        let slots = max(barSlots, sampleSlots, points.count)
         let firstSlot = slots - points.count
         let barWidth = size.width / CGFloat(max(slots, 1))
-        let step = points.count > 1 ? size.width / CGFloat(points.count - 1) : 0
+        let step = slots > 1 ? size.width / CGFloat(slots - 1) : 0
+        let firstX = size.width - CGFloat(points.count - 1) * step
 
         for (index, _) in points.enumerated() {
             let absolute = newestIndex - (points.count - 1 - index)
@@ -183,7 +194,7 @@ struct Sparkline: View {
                 // 刻度落在柱子的中心
                 x = (CGFloat(firstSlot + index) + 0.5) * barWidth
             } else {
-                x = CGFloat(index) * step
+                x = firstX + CGFloat(index) * step
             }
             path.move(to: CGPoint(x: x, y: 0))
             path.addLine(to: CGPoint(x: x, y: size.height))
@@ -192,9 +203,11 @@ struct Sparkline: View {
     }
 
     /// 折线下方的面积闭合路径: 折线 + 底边, 用于实心/渐变填充。
+    ///
+    /// 起点贴着第一根采样, 采样不足时左侧留空, 不会在空白区先铺一层底色。
     private func areaPath(in size: CGSize, points: [CGPoint], baseY: CGFloat) -> Path {
         Path { path in
-            path.move(to: CGPoint(x: 0, y: baseY))
+            path.move(to: CGPoint(x: points[0].x, y: baseY))
             for point in points { path.addLine(to: point) }
             path.addLine(to: CGPoint(x: size.width, y: baseY))
             path.closeSubpath()
@@ -342,6 +355,8 @@ struct MetricCard<Content: View>: View {
     var title: String
     var symbol: String
     var subtitle: String? = nil
+    /// 卡片底部内边距; 默认与其它方向一致(9pt)。
+    var bottomPadding: CGFloat = 9
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -363,7 +378,9 @@ struct MetricCard<Content: View>: View {
             }
             content()
         }
-        .padding(9)
+        .padding(.horizontal, 9)
+        .padding(.top, 9)
+        .padding(.bottom, bottomPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -407,9 +424,17 @@ struct DetailRow: View {
     var valueColor: Color = .primary
     /// 半宽卡片里用更小的字号, 避免两列并排时挤在一起。
     var compact: Bool = false
+    /// 文字前的色标方块, 用于和图表里的分片颜色对应。
+    var swatch: Color? = nil
 
     var body: some View {
         HStack(spacing: 6) {
+            if let swatch {
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(swatch)
+                    .frame(width: compact ? 5 : 6, height: compact ? 5 : 6)
+                    .accessibilityHidden(true)
+            }
             Text(label)
                 .font(.system(size: compact ? 9.5 : 11))
                 .foregroundStyle(.secondary)
@@ -427,6 +452,30 @@ struct DetailRow: View {
 
 // MARK: - 内存方形饼图
 
+/// 内存各分量的透明度与色标。
+///
+/// 菜单栏交付的是模板图, 不能用色相区分分片, 只能靠深浅;
+/// 仪表板里的文字色标也沿用同一组透明度, 才能和饼图一一对应。
+enum MemorySliceColor {
+    static let appOpacity = 1.00
+    static let wiredOpacity = 0.65
+    static let compressedOpacity = 0.45
+    static let swapOpacity = 0.85
+    static let freeOpacity = 0.00
+
+    static var app: Color { .primary.opacity(appOpacity) }
+    static var wired: Color { .primary.opacity(wiredOpacity) }
+    static var compressed: Color { .primary.opacity(compressedOpacity) }
+    static var swap: Color { .primary.opacity(swapOpacity) }
+
+    /// 仪表板色标: 比饼图分片再浅一档。
+    /// 卡片底色比菜单栏更深, 联动/压缩/交换三档按原透明度会显得偏暗;
+    /// 饼图本身不改, 免得菜单栏里几个分片糊在一起。
+    static var swatchWired: Color { .primary.opacity(0.80) }
+    static var swatchCompressed: Color { .primary.opacity(0.62) }
+    static var swatchSwap: Color { .primary.opacity(0.92) }
+}
+
 /// 内存构成方形饼图: 应用 / 联动 / 压缩 / 交换 / 空闲, 按角度比例分片。
 ///
 /// 菜单栏交付给系统的是模板图, 色相会被压成单一色调;
@@ -443,15 +492,19 @@ struct MemoryPie: View {
     var swap: Double
     var free: Double
 
-    /// 每一片的占比与不透明度。应用给满不透明度, 交换用 85%;
+    /// 第一片(应用内存 / 硬盘已用)的不透明度。
+    /// 默认 1.0; 硬盘容量饼图传 0.8, 让已用部分透出一点背景。
+    var primaryOpacity: Double = 1.00
+
+    /// 每一片的占比与不透明度。应用给 primaryOpacity, 交换用 85%;
     /// 空闲保持 0, 完全不填充。
     private var segments: [(value: Double, opacity: Double)] {
         let raw: [(Double, Double)] = [
-            (max(0, app), 1.00),
-            (max(0, wired), 0.65),
-            (max(0, compressed), 0.45),
-            (max(0, swap), 0.85),
-            (max(0, free), 0.00),
+            (max(0, app), primaryOpacity),
+            (max(0, wired), MemorySliceColor.wiredOpacity),
+            (max(0, compressed), MemorySliceColor.compressedOpacity),
+            (max(0, swap), MemorySliceColor.swapOpacity),
+            (max(0, free), MemorySliceColor.freeOpacity),
         ]
         let total = raw.reduce(0) { $0 + $1.0 }
         guard total > 0 else { return [] }

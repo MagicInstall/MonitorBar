@@ -5,6 +5,27 @@
 
 import Foundation
 
+/// 温度显示单位。
+///
+/// 传感器采样、历史曲线与高温告警阈值始终使用摄氏; 这里只负责把摄氏值
+/// 换算成界面显示单位, 避免数据层出现两种单位。
+enum TemperatureUnit: String, CaseIterable, Identifiable {
+    case celsius
+    case fahrenheit
+
+    var id: String { rawValue }
+
+    /// 仪表板 / 设置页里的单位符号。
+    var symbol: String { self == .celsius ? "°C" : "°F" }
+
+    func value(fromCelsius celsius: Double) -> Double {
+        switch self {
+        case .celsius: return celsius
+        case .fahrenheit: return celsius * 9 / 5 + 32
+        }
+    }
+}
+
 enum Format {
 
     /// 1.23 GB/s 这种带单位的速度字符串。
@@ -36,6 +57,22 @@ enum Format {
         return String(format: "%.\(digits)f %@", number, units[index])
     }
 
+    /// 进程内存占用: 最小单位固定为 KB, 不出现 B。
+    ///
+    /// 进程的 phys_footprint 可能只有几百字节, 按通用 byteString 会显示成
+    /// 「512 B」; 进程卡片统一从 KB 起算, 更大的值仍沿用 MB / GB。
+    static func processMemory(_ bytes: UInt64) -> String {
+        let value = Double(bytes)
+        if value < 1_000_000 {
+            let kb = value / 1000
+            if kb >= 100 {
+                return String(format: "%.0f KB", kb)
+            }
+            return String(format: "%.1f KB", kb)
+        }
+        return byteString(value)
+    }
+
     static func percent(_ fraction: Double, decimals: Int = 0) -> String {
         guard fraction.isFinite else { return "—" }
         return String(format: "%.\(decimals)f%%", max(0, min(1, fraction)) * 100)
@@ -47,14 +84,25 @@ enum Format {
         return String(format: "%.\(decimals)f", max(0, min(1, fraction)) * 100)
     }
 
-    static func temperature(_ celsius: Double) -> String {
-        guard celsius.isFinite else { return "—" }
-        return String(format: "%.1f°C", celsius)
+    /// 进程 CPU 占用: 不封顶到 100%, 多线程进程可以超过 100%。
+    static func cpuPercent(_ fraction: Double) -> String {
+        guard fraction.isFinite else { return "—" }
+        let percent = max(0, fraction) * 100
+        if percent < 10 {
+            return String(format: "%.1f%%", percent)
+        }
+        return String(format: "%.0f%%", percent)
     }
 
-    static func temperatureShort(_ celsius: Double) -> String {
+    static func temperature(_ celsius: Double, unit: TemperatureUnit) -> String {
         guard celsius.isFinite else { return "—" }
-        return String(format: "%.0f°", celsius)
+        return String(format: "%.1f\(unit.symbol)", unit.value(fromCelsius: celsius))
+    }
+
+    /// 菜单栏槽位宽度固定, 短格式只保留度符号; 具体单位在设置页与仪表板中显示。
+    static func temperatureShort(_ celsius: Double, unit: TemperatureUnit) -> String {
+        guard celsius.isFinite else { return "—" }
+        return String(format: "%.0f°", unit.value(fromCelsius: celsius))
     }
 
     static func rpm(_ value: Double) -> String {
@@ -76,9 +124,9 @@ enum Format {
         let minutes = Int(interval) / 60
         let hours = minutes / 60
         let days = hours / 24
-        if days > 0 { return "\(days) 天 \(hours % 24) 小时" }
-        if hours > 0 { return "\(hours) 小时 \(minutes % 60) 分钟" }
-        return "\(minutes) 分钟"
+        if days > 0 { return L.f("uptime.daysHours", days, hours % 24) }
+        if hours > 0 { return L.f("uptime.hoursMinutes", hours, minutes % 60) }
+        return L.f("uptime.minutes", minutes)
     }
 }
 

@@ -131,7 +131,8 @@ final class UpdateChecker: ObservableObject {
         case checking
         case upToDate
         case available(UpdateRelease)
-        case downloading
+        /// 正在下载, 0...1
+        case downloading(progress: Double)
         /// 新版本已解包并校验通过, 等用户确认重启安装
         case readyToInstall(URL)
         /// 正在交接给安装脚本
@@ -171,10 +172,27 @@ final class UpdateChecker: ObservableObject {
     /// 只存在内存里: 重启后由 `UpdateInstaller.cleanStaleStaging()` 清掉残留。
     private var stagedBundle: URL?
 
-    /// 是否已经有下载好的更新可以直接安装
+    /// 暂存的这个包对应的版本号
+    private var stagedVersion: String?
+
+    /// 是否已经有「当前这个版本」的安装包可以直接安装。
+    ///
+    /// 必须同时比对版本号: 暂存的是 1.0.4 而最新版已经变成 1.0.5 时,
+    /// 不能再把旧包当成新包让用户装 —— 那会装回旧版本。
     var hasStagedUpdate: Bool {
-        guard let staged = stagedBundle else { return false }
-        return FileManager.default.fileExists(atPath: staged.path)
+        guard let staged = stagedBundle,
+              let version = stagedVersion,
+              let pending = pendingUpdate else { return false }
+        return version == pending.version && FileManager.default.fileExists(atPath: staged.path)
+    }
+
+    /// 丢弃已解包的新版本(版本过期或不再需要时)
+    private func discardStaged() {
+        if let staged = stagedBundle {
+            try? FileManager.default.removeItem(at: staged.deletingLastPathComponent())
+        }
+        stagedBundle = nil
+        stagedVersion = nil
     }
 
     private init() {
@@ -218,13 +236,7 @@ final class UpdateChecker: ObservableObject {
 
             let release = try JSONDecoder().decode(UpdateRelease.self, from: data)
 
-            if VersionNumber.isNewer(release.version, than: AppVersion.short) {
-                phase = .available(release)
-                pendingUpdate = release
-            } else {
-                phase = .upToDate
-                pendingUpdate = nil
-            }
+            applyRelease(release)
         } catch {
             if silent {
                 // 回到检查前的状态: 已发现的新版本、已下载好的更新都不能被一次网络抖动抹掉
@@ -248,6 +260,25 @@ final class UpdateChecker: ObservableObject {
         await checkSilently()
     }
 
+    /// 用一次检查结果更新状态。
+    ///
+    /// 除了记录「有没有更新」, 还要管已下载的安装包: 如果新发布的版本比暂存的新,
+    /// 旧包必须丢弃, 否则界面显示新版本、实际装的还是旧包。
+    private func applyRelease(_ release: UpdateRelease) {
+        if VersionNumber.isNewer(release.version, than: AppVersion.short) {
+            if let stagedVersion, stagedVersion != release.version {
+                discardStaged()
+            }
+            phase = .available(release)
+            pendingUpdate = release
+        } else {
+            // 已经是最新版本: 暂存的东西没有意义了
+            pendingUpdate = nil
+            discardStaged()
+            phase = .upToDate
+        }
+    }
+
     // MARK: 下载
 
     /// 下载新版本。
@@ -257,22 +288,28 @@ final class UpdateChecker: ObservableObject {
     func download(_ release: UpdateRelease) async {
         guard !isBusy else { return }
 
-        // 之前点过「稍后」: 新版本还在磁盘上, 直接用, 不重复下载
+        // 已经有这个版本的安装包, 直接用, 不重复下载
         if hasStagedUpdate, let staged = stagedBundle {
             phase = .readyToInstall(staged)
             return
         }
+        // 版本对不上(或文件没了)就丢掉重下
+        if stagedBundle != nil { discardStaged() }
 
         isBusy = true
-        phase = .downloading
+        phase = .downloading(progress: 0)
         defer { isBusy = false }
 
         if UpdateInstaller.canReplaceCurrentApp, let archive = release.archive {
             do {
-                let (temporary, response) = try await session.download(from: archive.browserDownloadURL)
+                let downloader = ProgressDownloader { fraction in
+                    self.phase = .downloading(progress: fraction)
+                }
+                let (temporary, response) = try await downloader.download(from: archive.browserDownloadURL)
                 try Self.validate(response)
                 let staged = try UpdateInstaller.stage(zip: temporary)
                 stagedBundle = staged
+                stagedVersion = release.version
                 phase = .readyToInstall(staged)
             } catch {
                 phase = .failed(Self.describe(error))
@@ -311,18 +348,6 @@ final class UpdateChecker: ObservableObject {
             NSApp.terminate(nil)
         } catch {
             phase = .failed(Self.describe(error))
-        }
-    }
-
-    /// 推迟安装: 状态退回「有新版本」, 但**不删**已解包的新版本 ——
-    /// 再点主按钮时直接进入待安装状态, 不用重新下载一遍。
-    /// 「有更新」这件事同样继续保留, 直到用户真正升级。
-    func dismissReadyUpdate() {
-        guard case .readyToInstall = phase else { return }
-        if let pending = pendingUpdate {
-            phase = .available(pending)
-        } else {
-            phase = .idle
         }
     }
 
@@ -367,20 +392,20 @@ final class UpdateChecker: ObservableObject {
         }
         switch (error as? URLError)?.code {
         case .notConnectedToInternet:
-            return "未连接网络"
+            return L.t("update.error.offline")
         case .timedOut:
-            return "连接超时, 请稍后重试"
+            return L.t("update.error.timeout")
         case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
-            return "无法连接 GitHub"
+            return L.t("update.error.github")
         case .cancelled:
-            return "已取消"
+            return L.t("update.error.cancelled")
         default:
             break
         }
         if error is DecodingError {
-            return "更新信息格式无法识别"
+            return L.t("update.error.decoding")
         }
-        return "检查失败"
+        return L.t("update.error.generic")
     }
 
     /// 距离下一次自动检查还剩多久(秒), 至少 60 秒, 避免刚查完就再次触发。
@@ -398,12 +423,77 @@ final class UpdateChecker: ObservableObject {
         case .upToDate: return "upToDate current=\(AppVersion.display)"
         case .available(let release):
             return "available \(release.version) staged=\(hasStagedUpdate) dmg=\(release.diskImage?.name ?? "无")"
-        case .downloading: return "downloading"
+        case .downloading(let progress): return String(format: "downloading %.0f%%", progress * 100)
         case .readyToInstall(let url): return "readyToInstall \(url.path)"
         case .installing: return "installing"
         case .downloaded(let url): return "downloaded \(url.path)"
         case .failed(let message): return "failed \(message)"
         }
+    }
+}
+
+// MARK: - 带进度的下载
+
+/// 把 URLSessionDownloadDelegate 的回调桥接成 async/await, 顺带上报进度。
+///
+/// 用 `URLSession.download(from:)` 拿不到进度(它只在结束时返回), 所以这里自己持有
+/// 一个带 delegate 的会话。
+final class ProgressDownloader: NSObject, URLSessionDownloadDelegate {
+
+    private var continuation: CheckedContinuation<(URL, URLResponse), Error>?
+    private var session: URLSession?
+    private let onProgress: @MainActor (Double) -> Void
+
+    init(onProgress: @escaping @MainActor (Double) -> Void) {
+        self.onProgress = onProgress
+    }
+
+    func download(from url: URL) async throws -> (URL, URLResponse) {
+        try await withCheckedThrowingContinuation { continuation in
+            self.continuation = continuation
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.timeoutIntervalForRequest = 30
+            configuration.timeoutIntervalForResource = 300
+            let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+            self.session = session
+            session.downloadTask(with: url).resume()
+        }
+    }
+
+    func urlSession(_ session: URLSession,
+                    downloadTask: URLSessionDownloadTask,
+                    didWriteData bytesWritten: Int64,
+                    totalBytesWritten: Int64,
+                    totalBytesExpectedToWrite: Int64) {
+        guard totalBytesExpectedToWrite > 0 else { return }
+        let fraction = min(max(Double(totalBytesWritten) / Double(totalBytesExpectedToWrite), 0), 1)
+        Task { @MainActor in self.onProgress(fraction) }
+    }
+
+    func urlSession(_ session: URLSession,
+                    downloadTask: URLSessionDownloadTask,
+                    didFinishDownloadingTo location: URL) {
+        // 这个回调返回后临时文件就会被系统删掉, 必须在这里同步搬走
+        let moved = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MonitorBar-download-" + UUID().uuidString)
+        do {
+            try FileManager.default.moveItem(at: location, to: moved)
+            finish(.success((moved, downloadTask.response ?? URLResponse())))
+        } catch {
+            finish(.failure(error))
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error { finish(.failure(error)) }
+    }
+
+    private func finish(_ result: Result<(URL, URLResponse), Error>) {
+        guard let continuation else { return }
+        self.continuation = nil
+        session?.finishTasksAndInvalidate()
+        session = nil
+        continuation.resume(with: result)
     }
 }
 
@@ -417,10 +507,10 @@ enum UpdateError: Error {
 
     var message: String {
         switch self {
-        case .rateLimited: return "请求过于频繁, 请稍后再试"
-        case .noRelease: return "仓库还没有发布版本"
-        case .http(let code): return "GitHub 返回错误 \(code)"
-        case .noDownloadsDirectory: return "找不到「下载」文件夹"
+        case .rateLimited: return L.t("update.error.rateLimited")
+        case .noRelease: return L.t("update.error.noRelease")
+        case .http(let code): return L.f("update.error.httpFormat", code)
+        case .noDownloadsDirectory: return L.t("update.error.noDownloads")
         }
     }
 }
