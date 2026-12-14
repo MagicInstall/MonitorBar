@@ -1114,10 +1114,24 @@ struct AboutView: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            Image(systemName: "gauge.with.dots.needle.67percent")
-                .font(.system(size: 40, weight: .light))
-                .foregroundStyle(.tint)
-                .padding(.top, 26)
+            Group {
+                if let icon = NSImage(named: "AboutIcon") {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 56, height: 56)
+                } else if let icon = NSApp.applicationIconImage {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 56, height: 56)
+                } else {
+                    BrandMark()
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                }
+            }
+            .padding(.top, 14)
 
             Text("MonitorBar")
                 .font(.system(size: 17, weight: .semibold))

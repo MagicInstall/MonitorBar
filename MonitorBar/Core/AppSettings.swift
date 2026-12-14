@@ -311,12 +311,51 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(halfWidthPanelCards.map(\.rawValue), forKey: Key.halfWidthPanelCards.rawValue) }
     }
 
+    // MARK: - 新安装默认配置
+
+    /// 第一次启动(或偏好被清空)时使用的配置, 与当前发行版预设一致。
+    /// 只要用户保存过对应的键, 就以用户保存的值为准, 因此升级不会覆盖老设置。
+    private enum InstallDefaults {
+        /// 菜单栏: CPU 走势图 + 网络数值。
+        static let barItems: [BarItem] = [.cpuPercent, .networkSpeed]
+
+        /// 仪表板卡片顺序。
+        static let panelCards: [PanelCard] = [
+            .cpu, .memory, .power, .fan, .disk, .thermal, .network,
+            .cpuProcesses, .memoryProcesses,
+        ]
+
+        /// 以半宽显示的卡片; 风扇和功耗本来就强制半宽。
+        static let halfWidthPanelCards: Set<PanelCard> = [
+            .power, .cpuProcesses, .thermal, .disk, .memoryProcesses, .fan,
+        ]
+
+        /// 温度卡片默认固定的 SMC 传感器组。
+        static let pinnedSensors = [
+            "group.heatsink", "group.memory", "group.storage", "group.battery",
+        ]
+
+        /// 菜单栏各指标的显示方式; 没列出的指标沿用 `BarItemDisplay()` 的默认值。
+        static let displays: [String: BarItemDisplay] = [
+            BarItem.cpuPercent.rawValue:
+                BarItemDisplay(icon: false, chart: true, value: false),
+            BarItem.networkSpeed.rawValue:
+                BarItemDisplay(icon: false, chart: false, value: true),
+            BarItem.memoryPercent.rawValue:
+                BarItemDisplay(icon: false, chart: false, value: false, pie: true),
+            BarItem.diskActivity.rawValue:
+                BarItemDisplay(icon: false, chart: true, value: true),
+            BarItem.diskCapacity.rawValue:
+                BarItemDisplay(icon: true, chart: true, value: true, secondaryChart: true),
+        ]
+    }
+
     private init() {
         let defaults = UserDefaults.standard
 
         defaults.register(defaults: [
             Key.refreshInterval.rawValue: 2.0,
-            Key.pinnedSensors.rawValue: ["group.cpu", "group.gpu", "group.battery"],
+            Key.pinnedSensors.rawValue: InstallDefaults.pinnedSensors,
         ])
 
         refreshInterval = min(10, max(0.5, defaults.double(forKey: Key.refreshInterval.rawValue)))
@@ -333,10 +372,13 @@ final class AppSettings: ObservableObject {
         pinnedSensors = pinned
 
         // 显示的组件
-        var enabled = (defaults.stringArray(forKey: Key.barItems.rawValue) ?? [])
+        // 区分「从没设置过」和「用户把最后一项也关掉了」:
+        // 前者用预设项, 后者保持空数组, 启动后菜单栏显示品牌兜底图标。
+        let storedBarItems = defaults.stringArray(forKey: Key.barItems.rawValue)
+        var enabled = (storedBarItems ?? [])
             .compactMap { BarItem(rawValue: $0) }
-        if enabled.isEmpty {
-            enabled = [.cpuPercent, .memoryPercent, .networkSpeed]
+        if storedBarItems == nil {
+            enabled = InstallDefaults.barItems
         }
         barItems = enabled
 
@@ -355,7 +397,7 @@ final class AppSettings: ObservableObject {
         // 左键面板的卡片: 没存过就全部显示, 存过空数组则尊重「全部关闭」。
         var panel: [PanelCard]
         if defaults.object(forKey: Key.panelCards.rawValue) == nil {
-            panel = PanelCard.allCases
+            panel = InstallDefaults.panelCards
         } else {
             panel = (defaults.stringArray(forKey: Key.panelCards.rawValue) ?? [])
                 .compactMap { PanelCard(rawValue: $0) }
@@ -379,8 +421,9 @@ final class AppSettings: ObservableObject {
 
         panelCards = panel
         hiddenPanelCards = hiddenPanel
+        let storedHalfWidth = defaults.stringArray(forKey: Key.halfWidthPanelCards.rawValue)
         halfWidthPanelCards = Set(
-            (defaults.stringArray(forKey: Key.halfWidthPanelCards.rawValue) ?? [])
+            (storedHalfWidth ?? InstallDefaults.halfWidthPanelCards.map(\.rawValue))
                 .compactMap { PanelCard(rawValue: $0) }
         )
 
@@ -389,7 +432,7 @@ final class AppSettings: ObservableObject {
            let decoded = try? JSONDecoder().decode([String: BarItemDisplay].self, from: data) {
             displays = decoded
         } else {
-            displays = [:]
+            displays = InstallDefaults.displays
         }
     }
 

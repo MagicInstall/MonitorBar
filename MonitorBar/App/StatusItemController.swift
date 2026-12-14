@@ -177,9 +177,10 @@ final class StatusItemController: NSObject {
         let items = settings.barItems
         guard !items.isEmpty else {
             // 所有项目都被关闭时, 至少留一个图标, 否则状态栏按钮会变得无法点击。
-            let fallback = Image(systemName: "gauge.with.dots.needle.67percent")
-                .font(.system(size: 13, weight: .medium))
-                .frame(width: 24, height: 22)
+            let fallback = BrandMark()
+                .foregroundStyle(.black)
+                .frame(width: 17, height: 17)
+                .frame(width: 22, height: 20)
             if let image = renderToImage(fallback) {
                 image.isTemplate = true
                 button.image = image

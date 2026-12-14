@@ -552,3 +552,19 @@ struct MemoryPie: View {
         return path
     }
 }
+
+// MARK: - 品牌标记
+
+/// 菜单栏兜底与面板标题用的单色标记。
+///
+/// 直接使用 `logo v2.ai` 的白色外框 + 图表 alpha（MenuBarGlyph.pdf），
+/// 以 PDF 矢量保存，不随 20pt 缩放产生位图重采样；颜色交给系统模板。
+struct BrandMark: View {
+    var body: some View {
+        Image("MenuBarGlyph")
+            .resizable()
+            .renderingMode(.template)
+            .aspectRatio(contentMode: .fit)
+            .accessibilityHidden(true)
+    }
+}

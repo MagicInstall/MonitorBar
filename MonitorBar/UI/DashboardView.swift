@@ -259,9 +259,9 @@ struct DashboardView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Image(systemName: "gauge.with.dots.needle.67percent")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.tint)
+            BrandMark()
+                .foregroundStyle(.white)
+                .frame(width: 15, height: 15)
             Text("MonitorBar")
                 .font(.system(size: 12, weight: .semibold))
             Spacer()

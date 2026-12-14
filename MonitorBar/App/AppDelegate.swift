@@ -18,6 +18,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 菜单栏 App: 不出现在 Dock, 不占用 Cmd+Tab
         NSApp.setActivationPolicy(.accessory)
 
+        // 全新安装的首次启动: 静默加入登录项(由系统提示「登录项已添加」)。
+        // 必须早于任何偏好写入, 否则「偏好域是否为空」的判断会失效。
+        LoginItem.applyNewInstallDefaultIfNeeded()
+
         let settings = AppSettings.shared
         SystemMonitor.shared.start(interval: settings.refreshInterval)
 

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="MonitorBar/Resources/Assets.xcassets/AppIcon.appiconset/icon_512x512.png" width="120" alt="MonitorBar 图标">
+  <img src="Docs/icon.png" width="120" alt="MonitorBar 图标">
 </p>
 
 <h1 align="center">MonitorBar</h1>
@@ -140,7 +140,7 @@ Intel Mac 的旧版实现保留在 `legacy-intel` 分支。
 
 ## 最近更新
 
-**1.1.0** — 六种界面语言 · CPU / 内存进程排行 · 可自由排列的卡片网格 · 六组成对菜单栏指标 · 摄氏 / 华氏切换 · 仪表板更新提示。完整说明与历史版本见 [Releases](https://github.com/MagicInstall/MonitorBar/releases)。
+**1.1.1** — 新应用图标 · 新安装默认菜单栏与仪表板布局 · 菜单栏全关后保持品牌兜底图标。完整说明与历史版本见 [Releases](https://github.com/MagicInstall/MonitorBar/releases)。
 
 ## 从源码构建
 
